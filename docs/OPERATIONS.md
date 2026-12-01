@@ -124,7 +124,73 @@ needs its 12 s timeout for the first request.
 | Mutations return 401 | Console has no operator key for this session | Enter it under System Settings; then retry |
 | Console shows `Snapshot` | CORS origin or API host unreachable | Check `/health/ready`; the origin must match `SENTINEL_CORS_ORIGINS` |
 
-## 7. What is deliberately not automated
+## 7. Assistant (grounded Gemini answers)
+
+`POST /api/v1/assistant/ask` answers questions about the build. Two independent
+layers, in this order:
+
+1. **Security guard** (`sentinel/assistant/guard.py`) — questions about keys,
+   secrets, passwords, credentials, connection strings, `.env`, bypass/exploit,
+   injection, system prompts and infrastructure access are refused with a fixed
+   answer. This happens **before** any provider call, so the refusal does not
+   depend on the model.
+2. **Grounded phrasing** (`sentinel/assistant/gemini.py`) — when
+   `SENTINEL_GEMINI_API_KEY` is set, Gemini receives one sanitized JSON context
+   built from the exported snapshot and is instructed to state nothing that is
+   not in it. The context builder drops credential-shaped keys and is bounded to
+   ~9 KB, so the model cannot see the database URL, the operator key or the
+   device tokens.
+
+`GET /api/v1/assistant/status` reports `enabled`, the allowlisted model and the
+fallback. Without a key the ask route answers **503** and the console falls back
+to its local deterministic retrieval, which needs no key.
+
+Enable it by adding the repository secret `GEMINI_API_KEY` (Google AI Studio).
+The deploy job writes it to the app as `SENTINEL_GEMINI_API_KEY` and never
+into the console bundle. Model allowlist: `gemini-2.5-flash` (default),
+`gemini-2.5-pro`, `gemini-2.0-flash`, `gemini-2.0-flash-lite`; override with the
+`SENTINEL_GEMINI_MODEL` app setting. Requests are capped at 12/minute per
+process to protect the owner's quota.
+
+What it will not do: read the database directly, answer outside the payload, or
+quote its own instructions. If the context lacks a number, the correct answer is
+that the field is missing — that is a product requirement, not a limitation.
+
+## 8. Custom domain (roxyfoxy.online)
+
+State observed on 2026-12-01: the apex forwards (301) to
+`victorious-sky-062450900.3.azurestaticapps.net`, `www` is a CNAME to
+`sentinel-api-l1fit9.azurewebsites.net` (the **API**, which is the wrong target
+for a console), and there is no `_dnsauth` TXT record. That combination is why
+the domain cannot be made the primary hostname: Azure has nothing validated to
+bind, and a registrar forwarding rule keeps answering first.
+
+Intended layout:
+
+| Hostname | Target | Records |
+|---|---|---|
+| `roxyfoxy.online` (apex) | Static Web App (console) | `TXT _dnsauth` from the SWA custom-domain blade, plus `ALIAS`/`A` to the SWA host |
+| `www.roxyfoxy.online` | Static Web App (console) | `CNAME` → `victorious-sky-062450900.3.azurestaticapps.net` |
+| `api.roxyfoxy.online` | App Service (API) | `CNAME` → `sentinel-api-l1fit9.azurewebsites.net`, `TXT asuid.api` → the app's `customDomainVerificationId` |
+
+The console and API are separate hosts; putting the console on the API host
+produces the 404/CORS confusion seen today. Steps in order:
+
+1. Delete the forwarding rule at the registrar (it wins over DNS).
+2. In the Static Web App → **Custom domains**, add `roxyfoxy.online`; copy the
+   `_dnsauth` TXT value it shows, add it at the registrar, then validate.
+3. Point `www` at the SWA host with a CNAME and add it as a second custom domain.
+4. Add `api` as an App Service custom domain with its CNAME and `asuid` TXT.
+5. Rebuild the console with `VITE_API_BASE_URL` pointing at the API host (already
+   the case) — `SENTINEL_CORS_ORIGINS` already allows both domain origins, so no
+   CORS change is needed after the switch.
+
+There is no "default domain" setting to clear: `*.azurewebsites.net` and
+`*.azurestaticapps.net` always remain reachable. What makes the domain primary
+is DNS plus a validated custom domain, and removing the forwarding rule is the
+step that currently blocks it.
+
+## 9. What is deliberately not automated
 
 * No database migrations tool: the store uses `create_all` plus in-place
   `ALTER TABLE` additions (`sentinel/store/db.py`). A destructive schema change

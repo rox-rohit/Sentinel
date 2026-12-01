@@ -296,6 +296,7 @@ jobs:
         env:
           OPERATOR_NAME: ${{ vars.SENTINEL_OPERATOR_NAME || 'Rohit Ahirwar' }}
           OPERATOR_KEY: ${{ secrets.SENTINEL_API_KEY }}
+          GEMINI_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           set -euo pipefail
           settings=(
@@ -303,12 +304,19 @@ jobs:
             "SENTINEL_BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
             "SENTINEL_BUILD_RUN=${GITHUB_RUN_ID}"
             "SENTINEL_OPERATOR_NAME=${OPERATOR_NAME}"
+            "SENTINEL_CORS_ORIGINS=https://roxyfoxy.online,https://www.roxyfoxy.online,https://${CONSOLE_HOST}"
           )
           if [ -n "${OPERATOR_KEY}" ]; then
             settings+=("SENTINEL_API_KEY=${OPERATOR_KEY}" "SENTINEL_REQUIRE_API_KEY=true")
             echo "mutating routes require the operator key"
           else
             echo "::warning::SENTINEL_API_KEY is not set, so mutating routes stay open. Add it as a repository secret to lock them down (docs/OPERATIONS.md)."
+          fi
+          if [ -n "${GEMINI_KEY}" ]; then
+            settings+=("SENTINEL_GEMINI_API_KEY=${GEMINI_KEY}")
+            echo "assistant: grounded Gemini answers enabled"
+          else
+            echo "::warning::GEMINI_API_KEY is not set, so the assistant answers from local retrieval only."
           fi
           az webapp config appsettings set -g "$RESOURCE_GROUP" -n "$API_APP_NAME" \
             --settings "${settings[@]}" -o none

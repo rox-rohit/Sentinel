@@ -216,13 +216,15 @@ release provenance, deploy guard, automatic rollback, readiness and uptime)
       design-system themes.
 
 ### Verification
-- [x] `python -m pytest -q` — 89 passed (data, validation, features, metrics,
+- [x] `python -m pytest -q` — 101 passed (data, validation, features, metrics,
       decisions, API integration, RUL sequence inference, replay cursor and
       WebSocket protocol, strict-JSON frame safety, chronological forecasting,
       alert identity/persistence/transitions and server-side actor, scenario
       persistence/comparison, onboarding mapping/validation/registry/scoring
       gate, profile CRUD and schema-drift detection/acknowledgement, liveness/
-      readiness/provenance and operator-identity fail-closed behaviour).
+      readiness/provenance, operator-identity fail-closed behaviour, assistant
+      guard refusals, 503 without a key, context sanitisation and grounded
+      request shape).
 - [x] `node node_modules/typescript/bin/tsc --noEmit` — clean (bun is not on
       this shell's PATH; the CI job runs the documented bun commands).
 - [x] `node node_modules/vite/bin/vite.js build && node scripts/postbuild.mjs` —
@@ -280,6 +282,25 @@ release provenance, deploy guard, automatic rollback, readiness and uptime)
       the console sends none. The inbox shows the operator the API reported.
 - [x] `docs/OPERATIONS.md`: endpoints, what a deploy does, rollback, secrets,
       uptime behaviour and a recovery playbook.
+- [x] Grounded assistant: `POST /api/v1/assistant/ask` answers from a sanitized
+      ~9 KB view of the exported snapshot. A pattern guard
+      (`sentinel/assistant/guard.py`) refuses credential, access and
+      instruction questions **before** any provider call; with
+      `SENTINEL_GEMINI_API_KEY` set, Gemini phrases the context under a closed
+      model allowlist (`gemini-2.5-flash` default), five-line answers and an
+      explicit "name the missing field" rule. No key returns 503 and the console
+      keeps its local deterministic retrieval.
+- [x] Assistant hardening: context builder drops credential-shaped keys
+      recursively and is size-bounded with a guaranteed-terminating trimmer; the
+      route caps requests at 12/minute per process to protect provider quota;
+      the key is server-side only and never logged or sent to the browser.
+- [x] Console assistant dock upgrades a local answer with the backend answer
+      when the API is live, labels the source (`gemini-2.5-flash · grounded on
+      build …`, `Security guard · refused`) and falls back silently.
+- [x] Custom-domain readiness: `SENTINEL_CORS_ORIGINS` now includes
+      `https://roxyfoxy.online` and `https://www.roxyfoxy.online`, so the console
+      works from the domain once DNS points at it (record layout and the
+      current DNS state are in `docs/OPERATIONS.md` § 8).
 
 ## 🟡 In progress / partial
 - [ ] Model registry promotion workflow in the UI (metadata + status exist).

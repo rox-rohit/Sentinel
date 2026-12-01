@@ -630,3 +630,50 @@ and the manual path in `docs/OPERATIONS.md` applies. Provenance is environment
 based, so a manual zip deploy without the setting will report the packaged
 commit with `source: package` — accurate, and visibly different from a pipeline
 deploy.
+
+## D-026 — Grounded Gemini answers behind a server-side security guard
+
+**Context.** The console assistant (D-022) is a deterministic intent router: fast,
+private, testable, and it cannot answer a question it has no intent for. The
+request was to let it answer naturally with a Gemini key, on a public API, for a
+single-operator console whose entire protection is one shared key.
+
+**Decision.** Add `POST /api/v1/assistant/ask` with two layers, in this order.
+
+1. A security guard (`sentinel/assistant/guard.py`) refuses questions about API
+   keys, secrets, passwords, credentials, connection strings, `.env`, SSH/sudo,
+   bypass/exploit, SQL injection/XSS, service principals, encryption keys and the
+   assistant's own instructions. The refusal is a fixed string and is decided
+   **before** any provider call, so it cannot be argued with by prompt injection.
+2. `sentinel/assistant/context.py` builds a sanitized view of the exported
+   snapshot: fleet summary, lowest-health assets with RUL/risk, alert counts and a
+   few alerts, predictive/maintenance/forecasting summaries, model and dataset
+   metadata, page list. Credential-shaped keys are dropped recursively, long
+   strings are truncated and the document is bounded to ~9 KB, so the prompt
+   cannot grow without limit or carry an internal address.
+3. `sentinel/assistant/gemini.py` phrases that context with an allowlisted model
+   (`gemini-2.5-flash` default). Instructions: use only CONTEXT, name the missing
+   field instead of guessing, refuse the security topics with the exact refusal,
+   five short lines maximum, no markdown.
+4. The key is server-side only (`SENTINEL_GEMINI_API_KEY`, written by the deploy
+   job from the `GEMINI_API_KEY` secret). It never reaches the bundle, a log line
+   or the prompt. Without a key the route answers 503 and the console keeps its
+   local retrieval, so the snapshot-only console still has an assistant.
+5. Requests are capped at 12/minute per process: the endpoint spends the owner's
+   quota, and the public API has no per-user identity to bill or meter.
+
+**Alternatives rejected.** Calling Gemini from the browser (the key would ship in
+the bundle and be extractable); letting the model query the API or the database
+(then the guard is advisory and the model can be steered to leak data); returning
+free-form answers with no context (invented numbers, which the project forbids);
+fine-tuning or RAG over docs instead of the payload (the payload *is* the
+retrievable document, and it is small); trusting a model-side safety filter for
+the security boundary (a filter is a suggestion; the guard is code).
+
+**Consequences.** Answers are natural but bounded: they can only describe this
+build. The guard is pattern-based, so a paraphrase that slips past it still hits
+the system instruction — two independent barriers rather than one. The assistant
+is unavailable (503, local fallback) whenever the key is absent, the provider is
+rate-limited or the upstream call fails; that is a designed degradation, not an
+error state. The endpoint adds one more paid dependency to the deployment, which
+is why it is opt-in by secret presence and metered per minute.

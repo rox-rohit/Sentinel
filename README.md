@@ -8,7 +8,7 @@ validated data, predictions, explanations and budget-constrained maintenance
 decisions. It is built as a real system — a Python data/ML backend, a FastAPI
 service and a React operations console — on two public research datasets.
 
-![status](https://img.shields.io/badge/tests-89%20passing-2dd4a7)
+![status](https://img.shields.io/badge/tests-101%20passing-2dd4a7)
 ![python](https://img.shields.io/badge/python-3.11%2B-35d6f2)
 ![node](https://img.shields.io/badge/node-20%2B-35d6f2)
 
@@ -38,7 +38,7 @@ deploy pipeline and the ten-minute uptime probe assert it.
 | What will the sensor do? | Sensor forecasting | Statistical baselines and gradient boosting, chronological validation |
 | Is it streaming? | Live monitoring | Recorded C-MAPSS replay over WebSocket, labelled recorded |
 | Can I connect a real machine? | Machine twin | Token-authenticated ingest, manual entry or auto feed, baseline-relative health |
-| Can I just ask? | Assistant | Typed questions answered from the loaded payload, with citations and links |
+| Can I just ask? | Assistant | Grounded answers from the build payload: Gemini phrases them when a key is configured, local retrieval otherwise; security questions are refused |
 | How does our data get in? | Plant onboarding | CSV → mapping profile → validation + drift gate → per-asset baseline + health |
 
 ## Screenshots
@@ -212,6 +212,8 @@ visibly instead of lying:
 | Who changed an alert? | Transitions record the authenticated operator (`SENTINEL_OPERATOR_NAME`), not a name the client sends |
 | Are mutations open? | Every mutating route needs the operator key; `SENTINEL_REQUIRE_API_KEY` fails closed |
 | Monitoring | `.github/workflows/uptime.yml` probes readiness, one read and the console shell every 10 minutes |
+| Assistant answers | `POST /api/v1/assistant/ask` answers only from the exported build; a security guard refuses credential/access questions before any provider call, and a key-less deployment falls back to in-console retrieval |
+| Custom domain | `SENTINEL_CORS_ORIGINS` includes `https://roxyfoxy.online` and `https://www.roxyfoxy.online`, so the console works from the domain once DNS points at it |
 
 Runbook, secrets and recovery steps: [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
