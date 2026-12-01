@@ -266,12 +266,38 @@ jobs:
         run: |
           set -euo pipefail
           echo "DEPLOY_STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
-          az webapp deploy \
-            --resource-group "$RESOURCE_GROUP" \
-            --name "$API_APP_NAME" \
-            --src-path stage.zip \
-            --type zip \
-            --async true
+
+          # A rejected zip deploy is almost always the platform, not the package:
+          # a wedged Kudu deployment from an earlier run refuses the next one.
+          # Restart the site between attempts and print the deployment table so
+          # the reason is visible in this log instead of only in the portal.
+          deploy_once() {
+            az webapp deploy \
+              --resource-group "$RESOURCE_GROUP" \
+              --name "$API_APP_NAME" \
+              --src-path stage.zip \
+              --type zip \
+              --async true
+          }
+
+          for attempt in 1 2 3; do
+            if deploy_once; then
+              echo "zip deploy accepted on attempt ${attempt}"
+              exit 0
+            fi
+            echo "::warning::zip deploy attempt ${attempt} was rejected by the platform"
+            az webapp show -g "$RESOURCE_GROUP" -n "$API_APP_NAME" \
+              --query "{state:state,availability:availabilityState}" -o json || true
+            az webapp log deployment list -g "$RESOURCE_GROUP" -n "$API_APP_NAME" \
+              --query "[].{status:status,message:message,start:start_time,end:end_time}" -o table || true
+            if [ "$attempt" -lt 3 ]; then
+              echo "restarting the app before retrying"
+              az webapp restart -g "$RESOURCE_GROUP" -n "$API_APP_NAME" -o none || true
+              sleep 60
+            fi
+          done
+          echo "::error::the API zip deploy was rejected three times; the deployment table above is the platform's reason"
+          exit 1
 
       - name: Wait for the API deployment
         run: |
@@ -287,6 +313,8 @@ jobs:
             sleep 15
           done
           echo "::error::the API deployment did not finish within 15 minutes"
+          az webapp log deployment list -g "$RESOURCE_GROUP" -n "$API_APP_NAME" \
+            --query "[].{status:status,message:message,start:start_time,end:end_time}" -o table || true
           exit 1
 
       # Provenance is applied after the deployment record reports success, so a
