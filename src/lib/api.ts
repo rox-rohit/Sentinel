@@ -171,6 +171,26 @@ export async function fetchVersion(): Promise<BuildVersion> {
   return getJson<BuildVersion>('/version', 6000)
 }
 
+export interface AssistantAnswer {
+  answer: string
+  source: 'gemini' | 'guard'
+  model: string | null
+  build: string
+}
+
+/**
+ * Ask the backend assistant. The server refuses security questions, and answers
+ * only from the build payload it exported; 503 means no provider key is set, in
+ * which case the console's local retrieval answers instead.
+ */
+export async function askAssistantApi(question: string): Promise<AssistantAnswer> {
+  return requestJson<AssistantAnswer>('/assistant/ask', {
+    method: 'POST',
+    body: { question },
+    timeoutMs: 30000,
+  })
+}
+
 export async function fetchScenarios(): Promise<ScenarioSummary[]> {
   const payload = await getJson<{ scenarios: ScenarioSummary[] }>('/maintenance/scenarios')
   return payload.scenarios

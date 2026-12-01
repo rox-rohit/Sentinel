@@ -1,6 +1,7 @@
 import { ArrowUpRight, Send, Sparkles, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
+import { askAssistantApi, type AssistantAnswer } from '../../lib/api'
 import { useData } from '../../lib/data-context'
 import { askAssistant, ASSISTANT_SUGGESTIONS, type AssistantReply } from '../../lib/assistant'
 import { cx } from '../../lib/cx'
@@ -14,6 +15,27 @@ interface Message {
 }
 
 let nextId = 1
+
+/**
+ * Turn a backend answer into the same shape the local engine returns, so both
+ * paths render identically. Numbers still come from the build payload; the
+ * model only phrased them.
+ */
+function remoteReply(answer: AssistantAnswer, local: AssistantReply): AssistantReply {
+  const lines = answer.answer.split('\n').map((line) => line.trim()).filter(Boolean)
+  const isBullet = (line: string) => /^[-•]\s+/.test(line)
+  const bullets = lines.filter(isBullet).map((line) => line.replace(/^[-•]\s+/, ''))
+  const prose = lines.filter((line) => !isBullet(line)).join(' ')
+  return {
+    text: prose || answer.answer,
+    bullets,
+    links: local.links,
+    source:
+      answer.source === 'guard'
+        ? 'Security guard · refused'
+        : `${answer.model ?? 'Gemini'} · grounded on build ${answer.build}`,
+  }
+}
 
 function ReplyBody({ reply, onNavigate }: { reply: AssistantReply; onNavigate: (href: string) => void }) {
   return (
@@ -74,16 +96,31 @@ export function AssistantDock() {
     return () => window.removeEventListener('keydown', onKey)
   }, [open])
 
-  const send = (question: string) => {
+  const send = async (question: string) => {
     const text = question.trim()
     if (!text) return
-    const reply = askAssistant(text, data)
+    // The local answer renders immediately and also covers the offline case;
+    // a live console then upgrades it with the grounded backend answer.
+    const local = askAssistant(text, data)
+    const replyId = nextId++
     setMessages((current) => [
       ...current,
       { id: nextId++, role: 'user', text },
-      { id: nextId++, role: 'assistant', text: '', reply },
+      { id: replyId, role: 'assistant', text: '', reply: local },
     ])
     setInput('')
+    if (source !== 'live') return
+    try {
+      const remote = await askAssistantApi(text)
+      setMessages((current) =>
+        current.map((message) =>
+          message.id === replyId ? { ...message, reply: remoteReply(remote, local) } : message,
+        ),
+      )
+    } catch {
+      // 503 (no provider key) or a network failure: the local answer already
+      // stands, so the dock does not show an error for a silent fallback.
+    }
   }
 
   const go = (href: string) => {
@@ -146,7 +183,7 @@ export function AssistantDock() {
               {ASSISTANT_SUGGESTIONS.map((suggestion) => (
                 <button
                   key={suggestion}
-                  onClick={() => send(suggestion)}
+                  onClick={() => void send(suggestion)}
                   className="shrink-0 rounded-full border border-[var(--color-line)] px-2 py-1 text-[10px] text-muted transition-colors hover:border-[var(--accent-line)] hover:text-fg"
                 >
                   {suggestion}
@@ -154,7 +191,7 @@ export function AssistantDock() {
               ))}
             </div>
             <form
-              onSubmit={(event) => { event.preventDefault(); send(input) }}
+              onSubmit={(event) => { event.preventDefault(); void send(input) }}
               className="flex items-end gap-2"
             >
               <textarea
@@ -163,7 +200,7 @@ export function AssistantDock() {
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' && !event.shiftKey) {
                     event.preventDefault()
-                    send(input)
+                    void send(input)
                   }
                 }}
                 rows={1}
@@ -180,7 +217,7 @@ export function AssistantDock() {
               </button>
             </form>
             <p className="mt-1.5 text-[9.5px] leading-relaxed text-faint">
-              Retrieval over the loaded platform payload. Model attribution is not physical causation.
+              Grounded on the build payload. Security questions are refused; model attribution is not physical causation.
             </p>
           </div>
         </div>
