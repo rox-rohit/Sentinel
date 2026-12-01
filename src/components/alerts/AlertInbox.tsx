@@ -2,7 +2,7 @@ import { Check, CheckCheck, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import type { Alert, AlertInbox as AlertInboxData, AlertStatus } from '../../data/types'
-import { acknowledgeAlert, fetchAlerts, resolveAlert } from '../../lib/api'
+import { acknowledgeAlert, fetchAlerts, fetchVersion, resolveAlert } from '../../lib/api'
 import { number } from '../../lib/format'
 import { navigate } from '../../lib/router'
 import { Badge, Label } from '../ui/Badge'
@@ -24,6 +24,18 @@ export function AlertInbox({ fallback, live }: { fallback: Alert[]; live: boolea
   const [filter, setFilter] = useState<Filter>('open')
   const [busy, setBusy] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [operator, setOperator] = useState<string | null>(null)
+
+  // Transitions are attributed to the operator the API authenticated, not to
+  // anything this page would invent.
+  useEffect(() => {
+    if (!live) return
+    let alive = true
+    void fetchVersion()
+      .then((info) => { if (alive) setOperator(info.operator) })
+      .catch(() => { if (alive) setOperator(null) })
+    return () => { alive = false }
+  }, [live])
 
   const refresh = useCallback(async () => {
     if (!live) return
@@ -106,7 +118,7 @@ export function AlertInbox({ fallback, live }: { fallback: Alert[]; live: boolea
           })}
           <span className="ml-auto flex items-center gap-1.5">
             <Label>Operator</Label>
-            <span className="numeric text-[10.5px] text-muted">console-operator</span>
+            <span className="numeric text-[10.5px] text-muted">{operator ?? 'signed out'}</span>
           </span>
         </div>
       )}

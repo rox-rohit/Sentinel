@@ -21,10 +21,10 @@ import {
   X,
   Wifi,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { AssistantDock } from '../assistant/AssistantDock'
-import type { DatasetState } from '../../lib/api'
+import { fetchVersion, type DatasetState } from '../../lib/api'
 import { cx } from '../../lib/cx'
 import { navigate, usePath } from '../../lib/router'
 import { relativeTime } from '../../lib/format'
@@ -95,6 +95,21 @@ export function AppShell({
   const title = path.startsWith('/assets/') ? 'Machine Digital Twin' : (TITLES[path] ?? 'SENTINEL')
   const snapshot = dataset.data
   const live = dataset.source === 'live'
+  const [deployed, setDeployed] = useState<string | null>(null)
+
+  // The API reports the commit it is actually serving, so the sidebar can show
+  // what is running instead of what this bundle was built from.
+  useEffect(() => {
+    if (!live) {
+      setDeployed(null)
+      return
+    }
+    let alive = true
+    void fetchVersion()
+      .then((info) => { if (alive) setDeployed(info.short_commit) })
+      .catch(() => { if (alive) setDeployed(null) })
+    return () => { alive = false }
+  }, [live])
 
   return (
     <div className="flex min-h-screen bg-bg text-fg">
@@ -167,6 +182,12 @@ export function AppShell({
           <div className="flex items-center justify-between">
             <span>Build</span>
             <span className="numeric">{snapshot.meta.build_version}</span>
+          </div>
+          <div className="mt-1 flex items-center justify-between">
+            <span>API build</span>
+            <span className="numeric" title={live ? 'Commit the API is serving' : 'API offline'}>
+              {live ? (deployed ?? '…') : 'offline'}
+            </span>
           </div>
           <div className="mt-1 flex items-center justify-between">
             <span>Artifacts</span>

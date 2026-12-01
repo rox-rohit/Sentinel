@@ -138,19 +138,37 @@ export async function optimizeMaintenance(budget: number) {
   return postJson('/maintenance/optimize', { budget })
 }
 
-/** Who is recorded on lifecycle transitions until the platform has real identities. */
-export const ALERT_ACTOR = 'console-operator'
-
+/**
+ * The actor on a lifecycle transition is decided by the API from the
+ * authenticated operator; the console deliberately sends no name of its own.
+ */
 export async function fetchAlerts(limit = 200): Promise<AlertInbox> {
   return getJson<AlertInbox>(`/alerts?limit=${limit}`)
 }
 
 export async function acknowledgeAlert(id: number, note?: string): Promise<AlertLifecycle> {
-  return postJson<AlertLifecycle>(`/alerts/${id}/acknowledge`, { actor: ALERT_ACTOR, note })
+  return postJson<AlertLifecycle>(`/alerts/${id}/acknowledge`, { note })
 }
 
 export async function resolveAlert(id: number, note?: string): Promise<AlertLifecycle> {
-  return postJson<AlertLifecycle>(`/alerts/${id}/resolve`, { actor: ALERT_ACTOR, note })
+  return postJson<AlertLifecycle>(`/alerts/${id}/resolve`, { note })
+}
+
+export interface BuildVersion {
+  product: string
+  version: string
+  commit: string
+  short_commit: string
+  built_at: string
+  run_id: string | null
+  source: string
+  operator: string
+  mutations_require_key: boolean
+}
+
+/** Which commit the reachable API is serving, for the build badge. */
+export async function fetchVersion(): Promise<BuildVersion> {
+  return getJson<BuildVersion>('/version', 6000)
 }
 
 export async function fetchScenarios(): Promise<ScenarioSummary[]> {
