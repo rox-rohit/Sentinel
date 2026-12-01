@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from sentinel.api.deps import require_api_key
+from sentinel.api.deps import operator_identity
 from sentinel.api.schemas import AlertActionRequest
 from sentinel.store.db import (ALERT_STATUSES, acknowledge_alert, alert_counts, get_alert,
                                list_alerts, resolve_alert)
@@ -37,11 +37,11 @@ def alert(alert_id: int) -> dict:
     return record
 
 
-@router.post("/alerts/{alert_id}/acknowledge", summary="Acknowledge an alert",
-             dependencies=[Depends(require_api_key)])
-def acknowledge(alert_id: int, payload: AlertActionRequest) -> dict:
+@router.post("/alerts/{alert_id}/acknowledge", summary="Acknowledge an alert")
+def acknowledge(alert_id: int, payload: AlertActionRequest,
+                actor: str = Depends(operator_identity)) -> dict:
     try:
-        record = acknowledge_alert(alert_id, actor=payload.actor, note=payload.note)
+        record = acknowledge_alert(alert_id, actor=actor, note=payload.note)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if record is None:
@@ -49,11 +49,11 @@ def acknowledge(alert_id: int, payload: AlertActionRequest) -> dict:
     return record
 
 
-@router.post("/alerts/{alert_id}/resolve", summary="Resolve an alert",
-             dependencies=[Depends(require_api_key)])
-def resolve(alert_id: int, payload: AlertActionRequest) -> dict:
+@router.post("/alerts/{alert_id}/resolve", summary="Resolve an alert")
+def resolve(alert_id: int, payload: AlertActionRequest,
+            actor: str = Depends(operator_identity)) -> dict:
     try:
-        record = resolve_alert(alert_id, actor=payload.actor, note=payload.note)
+        record = resolve_alert(alert_id, actor=actor, note=payload.note)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if record is None:

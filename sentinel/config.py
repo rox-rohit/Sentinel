@@ -142,6 +142,10 @@ class Settings:
     api_key: str | None = os.environ.get("SENTINEL_API_KEY") or None
     # Fail closed: a deployment can require a key even when it is forgotten.
     require_api_key: bool = _env_bool("SENTINEL_REQUIRE_API_KEY")
+    # Who is recorded on mutations. The platform authenticates one shared
+    # operator key, so the actor is configured here instead of being accepted
+    # from the request body (a client-supplied name is not an audit trail).
+    operator_name: str = (os.environ.get("SENTINEL_OPERATOR_NAME") or "").strip() or "operator"
     rate_limit_per_minute: int = _env_int("SENTINEL_RATE_LIMIT_PER_MINUTE", 300)
     seed_db: str | None = os.environ.get("SENTINEL_SEED_DB") or None
 

@@ -21,6 +21,17 @@ def api_key_valid(candidate: str | None) -> bool:
     return bool(candidate) and hmac.compare_digest(candidate, settings.api_key)
 
 
+async def operator_identity(x_api_key: str | None = Header(default=None)) -> str:
+    """Authenticate the caller and return the actor to record on the change.
+
+    The actor is never read from the request body. One shared operator key
+    authenticates the console, so an audit entry naming whatever the caller
+    typed in a JSON field would not identify anyone.
+    """
+    await require_api_key(x_api_key)
+    return settings.operator_name
+
+
 async def require_api_key(x_api_key: str | None = Header(default=None)) -> None:
     """Guard for mutating endpoints.
 

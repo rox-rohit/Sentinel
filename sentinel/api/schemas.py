@@ -30,9 +30,13 @@ class FailureInput(BaseModel):
 
 
 class AlertActionRequest(BaseModel):
-    """Actor and optional note recorded on an alert lifecycle transition."""
+    """Optional note for an alert lifecycle transition.
 
-    actor: str = Field(..., min_length=1, max_length=80, description="Who performed the action")
+    The actor is taken from the authenticated operator on the server, not from
+    this body. ``actor`` is accepted and ignored so older clients keep working.
+    """
+
+    actor: str | None = Field(None, max_length=80, description="Ignored: the authenticated operator is recorded")
     note: str | None = Field(None, max_length=500, description="Optional audit note")
 
 

@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete
 
 from sentinel.api.main import app
-from sentinel.config import ARTIFACTS
+from sentinel.config import ARTIFACTS, settings
 from sentinel.store.db import (AlertRecord, acknowledge_alert, alert_fingerprint, list_alerts,
                                resolve_alert, session_scope, sync_alerts)
 
@@ -90,21 +90,28 @@ def test_api_acknowledge_and_resolve(alert):
                       json={"actor": "api-test", "note": "triaged"})
     assert ack.status_code == 200
     body = ack.json()
-    assert body["status"] == "acknowledged" and body["acknowledged_by"] == "api-test"
+    # The server records the authenticated operator: a name typed into the
+    # request body is not an audit trail.
+    assert body["status"] == "acknowledged"
+    assert body["acknowledged_by"] == settings.operator_name
+    assert body["acknowledged_by"] != "api-test"
 
     resolved = client.post(f"/api/v1/alerts/{alert['id']}/resolve", json={"actor": "api-test"})
     assert resolved.status_code == 200
     assert resolved.json()["status"] == "resolved"
+    assert resolved.json()["resolved_by"] == settings.operator_name
 
     again = client.post(f"/api/v1/alerts/{alert['id']}/resolve", json={"actor": "api-test"})
     assert again.status_code == 409
     assert again.json()["error"]["message"]
 
 
-def test_api_rejects_unknown_alert_and_missing_actor():
+def test_api_rejects_unknown_alert_and_does_not_require_a_body_actor():
     assert client.post("/api/v1/alerts/999999/acknowledge",
                        json={"actor": "api-test"}).status_code == 404
-    assert client.post(f"/api/v1/alerts/{1}/acknowledge", json={}).status_code == 422
+    # `actor` is optional now, so a body without one is a valid request for an
+    # alert that does not exist — 404, never a validation error.
+    assert client.post("/api/v1/alerts/999999/acknowledge", json={}).status_code == 404
 
 
 @pytest.mark.skipif(
