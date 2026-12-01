@@ -75,6 +75,28 @@ jobs:
       - name: Production build
         run: bun run build
 
+      # Provenance is written before packaging so it travels inside the tested
+      # build: the API answers /api/v1/version with this commit, and the deploy
+      # job refuses to report success for an instance serving anything else.
+      - name: Record build provenance
+        run: |
+          python - <<'PY'
+          import json, os, pathlib
+          from datetime import datetime, timezone
+
+          info = {
+              "commit": os.environ["GITHUB_SHA"],
+              "ref": os.environ.get("GITHUB_REF_NAME"),
+              "run_id": os.environ.get("GITHUB_RUN_ID"),
+              "workflow": "ci",
+              "built_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+          }
+          path = pathlib.Path("artifacts/build-info.json")
+          path.parent.mkdir(parents=True, exist_ok=True)
+          path.write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
+          print(path.read_text())
+          PY
+
       # Model artifacts, processed data and the exported snapshot are
       # git-ignored. Hand them to the deploy job so the deployed models are
       # exactly the ones this job tested.
@@ -111,6 +133,10 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      # Needed to read the previous successful run's release package, which is
+      # the only rollback source that is guaranteed to have been the tested
+      # build of an earlier commit.
+      actions: read
 
     steps:
       - uses: actions/checkout@v4
@@ -151,6 +177,15 @@ jobs:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # Always On kills the cold start that made the console wait on its first
+      # request after an idle period. It is a platform setting, not a deploy
+      # input, so it is applied idempotently on every run.
+      - name: Enable Always On
+        run: |
+          set -euo pipefail
+          az webapp config set -g "$RESOURCE_GROUP" -n "$API_APP_NAME" --always-on true -o none
+          echo "Always On enabled"
 
       # Oryx runs the startup command from the extracted build under /tmp, so
       # the command must be relative. An absolute /home/site/wwwroot path runs
@@ -204,11 +239,32 @@ jobs:
       # successful deploy. What keeps the app on the new build is the relative
       # startup command plus startup.sh resolving its root from Oryx's
       # PYTHONPATH, so the stale tree in wwwroot is never imported.
-      - name: Deploy API
+      - name: Package the API release
         run: |
           set -euo pipefail
           (cd stage && zip -qr ../stage.zip .)
           du -h stage.zip
+          test -f stage/artifacts/build-info.json
+
+      # The release package is published before it is deployed so the *next*
+      # failed run has a verified earlier build to fall back to.
+      - name: Publish the release package
+        uses: actions/upload-artifact@v4
+        with:
+          name: sentinel-release
+          retention-days: 30
+          path: stage.zip
+
+      - name: Publish the console bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: sentinel-console
+          retention-days: 30
+          path: dist/client
+
+      - name: Deploy API
+        run: |
+          set -euo pipefail
           echo "DEPLOY_STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
           az webapp deploy \
             --resource-group "$RESOURCE_GROUP" \
@@ -232,6 +288,31 @@ jobs:
           done
           echo "::error::the API deployment did not finish within 15 minutes"
           exit 1
+
+      # Provenance is applied after the deployment record reports success, so a
+      # failed deploy can never leave the previous instance claiming the new
+      # commit. The app restarts onto the deployed build when settings change.
+      - name: Apply provenance and operator settings
+        env:
+          OPERATOR_NAME: ${{ vars.SENTINEL_OPERATOR_NAME || 'Rohit Ahirwar' }}
+          OPERATOR_KEY: ${{ secrets.SENTINEL_API_KEY }}
+        run: |
+          set -euo pipefail
+          settings=(
+            "SENTINEL_BUILD_COMMIT=${GITHUB_SHA}"
+            "SENTINEL_BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            "SENTINEL_BUILD_RUN=${GITHUB_RUN_ID}"
+            "SENTINEL_OPERATOR_NAME=${OPERATOR_NAME}"
+          )
+          if [ -n "${OPERATOR_KEY}" ]; then
+            settings+=("SENTINEL_API_KEY=${OPERATOR_KEY}" "SENTINEL_REQUIRE_API_KEY=true")
+            echo "mutating routes require the operator key"
+          else
+            echo "::warning::SENTINEL_API_KEY is not set, so mutating routes stay open. Add it as a repository secret to lock them down (docs/OPERATIONS.md)."
+          fi
+          az webapp config appsettings set -g "$RESOURCE_GROUP" -n "$API_APP_NAME" \
+            --settings "${settings[@]}" -o none
+          echo "provenance and operator settings applied"
 
       - name: Deploy console
         uses: Azure/static-web-apps-deploy@v1
@@ -264,10 +345,12 @@ jobs:
             done
           }
 
-          api_healthy() { curl -fsS --max-time 20 "$api/health" > /dev/null; }
+          # /health/ready answers 503 until the database responds and the model
+          # artifacts load, so a half-started instance cannot pass this.
+          api_ready() { curl -fsS --max-time 25 "$api/health/ready" > /dev/null; }
 
-          echo "Waiting for $api/health (cold start can take a minute)…"
-          retry 36 10 api_healthy
+          echo "Waiting for $api/health/ready (the settings change restarts the app)…"
+          retry 36 10 api_ready
 
           # devices/schema exists only in the current build, so a stale
           # deployment that still answers the older routes fails here.
@@ -276,6 +359,12 @@ jobs:
             echo "GET /api/v1/$path -> $code"
             test "$code" = "200"
           done
+
+          # The instance must be serving the commit this run built and tested.
+          deployed_commit="$(curl -fsS --max-time 20 "$api/version" \
+            | python -c 'import json,sys; print(json.load(sys.stdin)["commit"])')"
+          echo "deployed commit: $deployed_commit (expected $GITHUB_SHA)"
+          test "$deployed_commit" = "$GITHUB_SHA"
 
           preflight="$(curl -sS -D /tmp/preflight-headers -o /dev/null -w '%{http_code}' \
             --max-time 20 -X OPTIONS "$api/fleet/summary" \
@@ -291,3 +380,113 @@ jobs:
           curl -fsS --max-time 20 "$console/fleet" | grep -q 'id="root"'
 
           echo "Deployment smoke checks passed."
+
+      # ---------------------------------------------------------------------
+      # Rollback. Only reached when an earlier step failed. It restores the
+      # newest earlier *successful* run's own release package, because that is
+      # the build the tests passed for that commit — not a re-build of the
+      # current tree.
+      # ---------------------------------------------------------------------
+      - name: Find the last good release
+        id: previous
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          run_id="$(gh run list --workflow=ci.yml --branch=main --status=success --limit=30 \
+            --json databaseId,headSha \
+            --jq '[.[] | select(.headSha != "'"$GITHUB_SHA"'")][0].databaseId' || true)"
+          if [ -z "$run_id" ] || [ "$run_id" = "null" ]; then
+            echo "::warning::no earlier successful run is available; the current deployment is left in place"
+            exit 0
+          fi
+          sha="$(gh run view "$run_id" --json headSha --jq .headSha)"
+          echo "rolling back to run $run_id ($sha)"
+          { echo "run_id=$run_id"; echo "sha=$sha"; } >> "$GITHUB_OUTPUT"
+
+      - name: Download the last good API package
+        if: failure() && steps.previous.outputs.run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: sentinel-release
+          path: rollback
+          run-id: ${{ steps.previous.outputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download the last good console bundle
+        if: failure() && steps.previous.outputs.run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: sentinel-console
+          path: rollback-console
+          run-id: ${{ steps.previous.outputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Redeploy the last good API
+        if: failure() && steps.previous.outputs.run_id != ''
+        run: |
+          set -euo pipefail
+          test -f rollback/stage.zip
+          rollback_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "ROLLBACK_STARTED=$rollback_at" >> "$GITHUB_ENV"
+          az webapp deploy -g "$RESOURCE_GROUP" -n "$API_APP_NAME" \
+            --src-path rollback/stage.zip --type zip --async true
+          for attempt in $(seq 1 40); do
+            latest="$(az webapp log deployment list -g "$RESOURCE_GROUP" -n "$API_APP_NAME" \
+              --query "[].{status:status,end:end_time}" -o tsv 2>/dev/null \
+              | awk '$1==4 {print $2}' | sort | tail -1 || true)"
+            if [ -n "$latest" ] && [ "${latest:0:16}" \> "${rollback_at:0:16}" ]; then
+              echo "rollback deployment finished at $latest"
+              exit 0
+            fi
+            echo "attempt $attempt: newest successful deployment is ${latest:-none}"
+            sleep 15
+          done
+          echo "::error::the rollback deployment did not finish within 10 minutes"
+          exit 1
+
+      # The commit setting must follow the package back, or /version would
+      # report the failed build on a rolled-back instance.
+      - name: Point the app back at the last good commit
+        if: failure() && steps.previous.outputs.run_id != ''
+        env:
+          PREVIOUS_SHA: ${{ steps.previous.outputs.sha }}
+        run: |
+          set -euo pipefail
+          az webapp config appsettings set -g "$RESOURCE_GROUP" -n "$API_APP_NAME" \
+            --settings "SENTINEL_BUILD_COMMIT=${PREVIOUS_SHA}" -o none
+          echo "provenance now reports ${PREVIOUS_SHA}"
+
+      - name: Redeploy the last good console
+        if: failure() && steps.previous.outputs.run_id != ''
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          action: upload
+          app_location: rollback-console
+          api_location: ""
+          output_location: ""
+          skip_app_build: true
+
+      - name: Verify the rollback
+        if: failure() && steps.previous.outputs.run_id != ''
+        run: |
+          set -euo pipefail
+          api="https://${API_HOST}/api/v1"
+          console="https://${CONSOLE_HOST}"
+          ready() { curl -fsS --max-time 25 "$api/health/ready" > /dev/null; }
+          for attempt in $(seq 1 40); do
+            if ready; then
+              echo "rolled-back API is ready"
+              curl -fsS --max-time 20 "$api/version" || true
+              curl -fsS --max-time 20 "$console/" | grep -q 'id="root"'
+              echo "rollback verified"
+              exit 0
+            fi
+            echo "attempt $attempt: waiting for the rolled-back API"
+            sleep 15
+          done
+          echo "::error::the rollback did not become ready within 10 minutes"
+          exit 1

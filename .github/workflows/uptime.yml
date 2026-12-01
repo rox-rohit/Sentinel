@@ -1,0 +1,59 @@
+name: Uptime
+
+# A failed run notifies the repository owner by email, which is the only alert
+# channel this project has without adding monitoring infrastructure. The
+# ten-minute cadence also keeps the App Service instance from idling into the
+# cold start the console would otherwise hit on a first visit.
+#
+# The probe asserts readiness, not liveness: /health/ready returns 503 until the
+# database answers and the model artifacts load, so a half-started instance
+# cannot look healthy. It also prints the commit the API reports, which makes a
+# stale deployment visible in the run log.
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  API_BASE_URL: https://sentinel-api-l1fit9.azurewebsites.net/api/v1
+  CONSOLE_HOST: victorious-sky-062450900.3.azurestaticapps.net
+  READY_BUDGET_MS: "8000"
+
+jobs:
+  probe:
+    name: Readiness, version and console
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Probe the hosted deployment
+        run: |
+          set -euo pipefail
+          started=$(date +%s%3N)
+          body="$(curl -fsS --max-time 30 "$API_BASE_URL/health/ready")"
+          elapsed=$(( $(date +%s%3N) - started ))
+          echo "$body"
+          echo "/health/ready answered in ${elapsed} ms (budget ${READY_BUDGET_MS} ms)"
+
+          echo "$body" | python -c 'import json,sys
+          payload = json.load(sys.stdin)
+          assert payload["status"] == "ok", payload
+          assert payload["artifacts_ready"] is True, payload
+          print("serving commit", payload["commit"], "built", payload["built_at"])'
+
+          if [ "$elapsed" -gt "$READY_BUDGET_MS" ]; then
+            echo "::error::/health/ready took ${elapsed} ms, over the ${READY_BUDGET_MS} ms budget"
+            exit 1
+          fi
+
+          curl -fsS --max-time 20 "$API_BASE_URL/fleet/summary" > /dev/null
+          echo "fleet summary read"
+
+          curl -fsS --max-time 20 "https://$CONSOLE_HOST/" | grep -q 'id="root"'
+          echo "console shell served"
+
+          echo "uptime probe passed"

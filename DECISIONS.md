@@ -567,3 +567,66 @@ immutable ids make the subject stable across future renames, but a transferred
 repository changes them. `az webapp deploy` restarts the app and waits for Oryx to
 rebuild `requirements.txt`, so the deploy step plus the `/health` retry is the
 longest part of the run.
+
+## D-025 — Prove the deployed commit, roll back automatically, and split readiness
+
+**Context.** D-024 made the pipeline deploy on every push to `main`, but success
+was still inferred: the smoke checks proved that *something* healthy answered,
+not that the new build was the thing answering. This app is the case that makes
+the difference: zip deploys keep the old tree in `wwwroot`, the runtime imports
+an Oryx extraction under `/tmp`, `--clean` is not applied, and a `--async` deploy
+can be replaced by a newer one. A stale instance would pass every check the job
+had. And because a failed smoke check only failed the run, recovery was a manual
+Kudu procedure nobody could do quickly. Separately, `/health` answered 200 with
+an unreachable database, so it could not gate anything, and mutations were open
+with an actor typed into the request body.
+
+**Decision.** Three changes, all aimed at making the deployment state observable
+instead of assumed.
+
+1. *Provenance.* `verify` writes `artifacts/build-info.json` before packaging, so
+   the file travels inside the tested build; the deploy job then sets
+   `SENTINEL_BUILD_COMMIT`/`_TIME`/`_RUN` as App Service settings and
+   `GET /api/v1/version` reports commit, build time, run id, source and the
+   configured operator. The smoke checks fail unless `commit == GITHUB_SHA`, and
+   the console sidebar shows the API's short commit.
+2. *Rollback.* The deploy job publishes its staged API zip and console bundle as
+   workflow artifacts before deploying (30-day retention). Any later failure runs
+   three recovery steps with `if: failure()`: find the newest earlier successful
+   `ci` run on `main` (`actions: read`), redeploy *that run's* package and bundle,
+   point the commit setting back, and re-verify readiness. The workflow still
+   concludes failed — the rollback restores service, it does not claim the push
+   worked.
+3. *Readiness and cold start.* `/health/live` is process-only; `/health/ready`
+   does a `SELECT 1` against the store and checks the artifacts, answering 503
+   with `database` / `artifacts_ready` diagnostics. The deploy smoke test and the
+   new ten-minute `uptime.yml` probe assert readiness with an 8 s budget, the
+   deploy job enables Always On, and a failed probe notifies by email. Mutating
+   routes now fail closed when the operator key secret exists, and alert
+   transitions record `SENTINEL_OPERATOR_NAME` from the authenticated operator
+   dependency; the `actor` field is still accepted and ignored for older clients.
+
+**Alternatives rejected.** Rebuilding the current tree as the rollback (it is
+not the build the tests passed for that commit, and a rebuild can fail for the
+same reason the deploy did); Azure deployment slots as the rollback mechanism
+(a second B1 slot costs money on a student subscription, and the app's SCM
+credentials are disabled); a `/version` that reads only the packaged file (a
+stale package stays in `wwwroot`, so a stale instance would report the new
+commit — the app setting is the only value applied with the deployment);
+rolling back the database as well (alert state and saved scenarios are user
+records, not build output); keeping `/health` as the deploy gate (it never
+checked the database); a full identity provider for the actor (no IdP exists and
+the console is single-operator; the configured name is what is actually
+authenticated); a hosted uptime service (a scheduled workflow needs no new
+account and its failures already notify).
+
+**Consequences.** A green run means the commit it built is serving traffic and
+ready, which makes `main` safe to trust. A red run leaves the previous release
+running, but the workflow only rolls back the *deployment*, so data changes made
+by a migration-like step would survive — there are none today. Rollback depends
+on the previous run's artifacts still existing (30 days) and on `gh` being able
+to list runs; when neither holds, the job warns and leaves the deployment alone,
+and the manual path in `docs/OPERATIONS.md` applies. Provenance is environment
+based, so a manual zip deploy without the setting will report the packaged
+commit with `source: package` — accurate, and visibly different from a pipeline
+deploy.

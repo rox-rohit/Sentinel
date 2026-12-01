@@ -8,7 +8,7 @@ validated data, predictions, explanations and budget-constrained maintenance
 decisions. It is built as a real system — a Python data/ML backend, a FastAPI
 service and a React operations console — on two public research datasets.
 
-![status](https://img.shields.io/badge/tests-84%20passing-2dd4a7)
+![status](https://img.shields.io/badge/tests-89%20passing-2dd4a7)
 ![python](https://img.shields.io/badge/python-3.11%2B-35d6f2)
 ![node](https://img.shields.io/badge/node-20%2B-35d6f2)
 
@@ -17,6 +17,13 @@ service and a React operations console — on two public research datasets.
 [API docs](https://sentinel-api-l1fit9.azurewebsites.net/docs). The API uses hosted
 PostgreSQL; the console falls back to its packaged snapshot if the API is down.
 See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+[`/api/v1/version`](https://sentinel-api-l1fit9.azurewebsites.net/api/v1/version)
+reports the commit the API is actually serving, and the console sidebar shows it
+as **API build**. Readiness is honest rather than optimistic:
+[`/health/ready`](https://sentinel-api-l1fit9.azurewebsites.net/api/v1/health/ready)
+returns 503 until PostgreSQL answers and the model artifacts load, and both the
+deploy pipeline and the ten-minute uptime probe assert it.
 
 ## What it does
 
@@ -190,6 +197,23 @@ Fleet Overview · Machine Intelligence · Machine Digital Twin · Predictive
 Analytics · Live Monitoring · Anomaly Centre · RUL Intelligence · Explainable AI · Maintenance
 Optimiser · Forecasting · Historical Analytics · Model Laboratory · Dataset Management ·
 System Settings.
+
+## Operations
+
+The hosted deployment is deployed by CI, not by hand, and it is built to fail
+visibly instead of lying:
+
+| Concern | Implementation |
+|---|---|
+| Which commit is live? | `GET /api/v1/version` → `commit`, `built_at`, `run_id`, `source`; the smoke test fails unless it equals the commit the run built |
+| Is it actually ready? | `/health/live` (process) vs `/health/ready` (database round-trip + artifacts, 503 when either fails) |
+| Cold starts | Always On is enabled by the deploy job, and the uptime probe keeps the instance warm with an 8 s latency budget |
+| A bad deploy | Automatic rollback: the last successful run's release package and console bundle are redeployed, the commit setting follows them back, and readiness is verified again |
+| Who changed an alert? | Transitions record the authenticated operator (`SENTINEL_OPERATOR_NAME`), not a name the client sends |
+| Are mutations open? | Every mutating route needs the operator key; `SENTINEL_REQUIRE_API_KEY` fails closed |
+| Monitoring | `.github/workflows/uptime.yml` probes readiness, one read and the console shell every 10 minutes |
+
+Runbook, secrets and recovery steps: [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
 ## Datasets
 

@@ -1,7 +1,8 @@
 # SENTINEL — Task Board
 
-Updated: 2026-11-22 (Phase 0–9; replay streaming; alert lifecycle; Azure CI/CD;
-digital twin ingest; themed console; grounded assistant; API hardening)
+Updated: 2026-12-01 (Phase 0–10; replay streaming; alert lifecycle; Azure CI/CD;
+digital twin ingest; themed console; grounded assistant; API hardening;
+release provenance, deploy guard, automatic rollback, readiness and uptime)
 
 ## ✅ Completed and verified
 
@@ -215,12 +216,13 @@ digital twin ingest; themed console; grounded assistant; API hardening)
       design-system themes.
 
 ### Verification
-- [x] `python -m pytest -q` — 84 passed (data, validation, features, metrics,
+- [x] `python -m pytest -q` — 89 passed (data, validation, features, metrics,
       decisions, API integration, RUL sequence inference, replay cursor and
       WebSocket protocol, strict-JSON frame safety, chronological forecasting,
-      alert identity/persistence/transitions, scenario persistence/comparison,
-      onboarding mapping/validation/registry/scoring gate, profile CRUD and
-      schema-drift detection/acknowledgement).
+      alert identity/persistence/transitions and server-side actor, scenario
+      persistence/comparison, onboarding mapping/validation/registry/scoring
+      gate, profile CRUD and schema-drift detection/acknowledgement, liveness/
+      readiness/provenance and operator-identity fail-closed behaviour).
 - [x] `node node_modules/typescript/bin/tsc --noEmit` — clean (bun is not on
       this shell's PATH; the CI job runs the documented bun commands).
 - [x] `node node_modules/vite/bin/vite.js build && node scripts/postbuild.mjs` —
@@ -252,6 +254,32 @@ digital twin ingest; themed console; grounded assistant; API hardening)
       extracted build under `/tmp`, and `startup.sh` also resolves its root from
       Oryx's exported `PYTHONPATH`. Both are required: the absolute `wwwroot`
       form executed the previous deployment's script and served pre-twin code.
+- [x] Release provenance: `verify` writes `artifacts/build-info.json` (commit,
+      ref, run id, build time) before packaging; the deploy job applies
+      `SENTINEL_BUILD_COMMIT`/`_TIME`/`_RUN` as App Service settings and
+      `GET /api/v1/version` reports them with their source; the console sidebar
+      shows the API's commit as **API build**.
+- [x] Deploy guard: the smoke checks now assert `/health/ready` (not just
+      `/health`) and fail unless `/version` reports the commit this run built,
+      so a stale or half-synced deployment cannot be reported as success.
+- [x] Automatic rollback: on any deploy-job failure the newest earlier
+      successful run's `sentinel-release` package and `sentinel-console` bundle
+      (published before deploying, 30-day retention) are redeployed, the commit
+      setting is pointed back, and readiness plus the SPA shell are re-verified.
+      The run still concludes failed.
+- [x] Liveness/readiness split: `/health/live` (process only), `/health/ready`
+      (database round-trip and artifact load, 503 with a diagnostic body) and the
+      compatibility `/health` the console polls.
+- [x] Cold start: the deploy job enables App Service **Always On**, and
+      `.github/workflows/uptime.yml` probes readiness, one read and the console
+      shell every ten minutes with an 8 s budget; a failed run notifies by email.
+- [x] Mutations fail closed on the hosted app when the operator key secret is
+      present (`SENTINEL_API_KEY` + `SENTINEL_REQUIRE_API_KEY=true`).
+- [x] Alert transitions record `SENTINEL_OPERATOR_NAME` from the authenticated
+      operator dependency; a client-supplied `actor` is accepted and ignored, and
+      the console sends none. The inbox shows the operator the API reported.
+- [x] `docs/OPERATIONS.md`: endpoints, what a deploy does, rollback, secrets,
+      uptime behaviour and a recovery playbook.
 
 ## 🟡 In progress / partial
 - [ ] Model registry promotion workflow in the UI (metadata + status exist).
