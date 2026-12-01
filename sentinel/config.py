@@ -147,6 +147,13 @@ class Settings:
     # from the request body (a client-supplied name is not an audit trail).
     operator_name: str = (os.environ.get("SENTINEL_OPERATOR_NAME") or "").strip() or "operator"
     rate_limit_per_minute: int = _env_int("SENTINEL_RATE_LIMIT_PER_MINUTE", 300)
+
+    # --- grounded assistant --------------------------------------------------
+    # Server-side only: the key never reaches the browser, a log line or a prompt.
+    gemini_api_key: str | None = os.environ.get("SENTINEL_GEMINI_API_KEY") or None
+    gemini_model: str = os.environ.get("SENTINEL_GEMINI_MODEL", "gemini-2.5-flash")
+    # Protects the owner's provider quota from a public endpoint.
+    assistant_requests_per_minute: int = _env_int("SENTINEL_ASSISTANT_RATE_LIMIT", 12)
     seed_db: str | None = os.environ.get("SENTINEL_SEED_DB") or None
 
     def ensure_dirs(self) -> None:

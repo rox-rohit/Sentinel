@@ -40,6 +40,13 @@ class AlertActionRequest(BaseModel):
     note: str | None = Field(None, max_length=500, description="Optional audit note")
 
 
+class AssistantAskRequest(BaseModel):
+    """One question for the grounded console assistant."""
+
+    question: str = Field(..., min_length=2, max_length=400,
+                          description="Question about fleet state, alerts, metrics, datasets or the twin")
+
+
 class RULRequest(BaseModel):
     readings: list[dict[str, float]] = Field(
         ...,
