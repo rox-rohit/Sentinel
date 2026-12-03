@@ -197,11 +197,31 @@ roxyfoxy.com` fails the TLS handshake. There is no `www` CNAME, no `_dnsauth` TX
 and no `api` record of its own — Azure has nothing to validate, which is why the
 domain cannot be added as a custom domain yet.
 
-`roxyfoxy.online` (2026-12-01) still forwards (301) to
-`victorious-sky-062450900.3.azurestaticapps.net`, its `www` is a CNAME to
-`sentinel-api-l1fit9.azurewebsites.net` (the **API**, the wrong target for a
-console), and it has no `_dnsauth` TXT record either. A registrar forwarding rule
-answers before DNS does.
+`roxyfoxy.online` was cut over on **2026-12-03** and verified from the public
+internet:
+
+| URL | Result |
+|---|---|
+| `https://roxyfoxy.online` | `301` → `https://www.roxyfoxy.online`, final `200` |
+| `https://www.roxyfoxy.online` | `200`, console shell; certificate `CN=www.roxyfoxy.online` (DigiCert); Static Web App domain `Ready` |
+| `https://api.roxyfoxy.online/api/v1/health` | `200`; certificate `CN=api.roxyfoxy.online` (App Service managed cert, SNI) |
+| `https://api.roxyfoxy.online/api/v1/fleet/summary` | `200`, and the CORS preflight from `https://www.roxyfoxy.online` answers `200` with `Access-Control-Allow-Origin` |
+
+Records now in the zone: `TXT _dnsauth.www`, `CNAME www` → Static Web App,
+`TXT asuid.api`, `CNAME api` → App Service, apex forwarding `301` →
+`https://www.roxyfoxy.online`. The apex `A` records that belonged to the old
+forwarder and the `www` CNAME that pointed at the API were deleted. The apex is
+forwarded rather than CNAME'd because GoDaddy has no ALIAS/flattening.
+
+Applied through the registrar's own zone API from the signed-in browser session:
+`PATCH /v1/customers/{id}/zones/{zone}/records` upserts exactly one record (a
+CNAME for a name that already has one is rejected as duplicate — delete first),
+`DELETE` on the same path takes an array of record GUIDs, and forwarding is edited
+in the Forwarding pane (`Edit` → destination → Save). Azure side:
+`az staticwebapp hostname set --validation-method dns-txt-token` mints the token,
+`az webapp config hostname add` binds the API hostname, and the managed
+certificate has to be bound with `az webapp config ssl bind` (its `--hostname`
+form, because the plain form crashes the CLI) or the equivalent ARM `PUT`.
 
 Delete the wildcard `A *` once the real `www`/`api` records exist: it is not an
 error by itself, but it makes `nslookup` look healthy for a hostname that has no
