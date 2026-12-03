@@ -21,9 +21,9 @@ export function SettingsPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        eyebrow="Platform · Configuration"
-        title="System settings"
-        description="Runtime configuration, decision-model assumptions and platform limits. Values here are the ones used by the build that produced the current data."
+        eyebrow="Your data · Settings"
+        title="Settings"
+        description="The assumptions and limits the results you are looking at were produced with. Change nothing here unless you know the effect you want."
         actions={<Badge tone={source === 'live' ? 'healthy' : 'medium'}>{source === 'live' ? 'Live API' : 'Artifact snapshot'}</Badge>}
       />
 

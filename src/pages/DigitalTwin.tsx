@@ -251,9 +251,9 @@ export function DigitalTwin() {
   return (
     <div className="space-y-4">
       <PageHeader
-        eyebrow="Operations · Digital twin"
-        title="Machine twin studio"
-        description="Bind a machine to its digital twin, push real readings by hand or stream them from a gateway, and watch health, deviation and model estimates update together."
+        eyebrow="Watch · Digital twin"
+        title="Digital twin"
+        description="A digital twin is a stand-in copy of one machine. Feed it real readings — by hand or automatically — and it scores them against that machine’s healthy normal, then shows its health and life left."
         actions={
           <div className="flex items-center gap-2">
             <Badge tone={live ? 'healthy' : 'neutral'} dot>
@@ -284,7 +284,7 @@ export function DigitalTwin() {
       ) : (
         <>
           {creating && (
-            <Panel title="Register a machine" subtitle="A token is issued once for gateway ingest">
+            <Panel title="Add a machine" subtitle="You get one access key, shown once, for sending readings automatically">
               <CreateForm
                 assets={assets}
                 busy={busy === 'create'}
@@ -304,14 +304,14 @@ export function DigitalTwin() {
           )}
 
           <div className="grid gap-4 xl:grid-cols-[270px_1fr]">
-            <Panel title="Registered twins" subtitle={`${twins.length} machine${twins.length === 1 ? '' : 's'}`}
+            <Panel title="Your machines" subtitle={`${twins.length} twin${twins.length === 1 ? '' : 's'} set up`}
               action={<button onClick={() => void controller.refresh()} className="text-faint hover:text-fg" aria-label="Refresh twins"><RefreshCw className="size-3.5" /></button>}>
               {twins.length === 0 ? (
                 <div className="space-y-2 text-[11px] leading-relaxed text-muted">
-                  <p>No twin yet. Register a machine to start.</p>
+                  <p>No twin yet. Add a machine to start watching it.</p>
                   <button onClick={() => setCreating(true)}
                     className="inline-flex items-center gap-1.5 rounded-[7px] border border-[var(--color-line)] px-2.5 py-1.5 text-[11px] hover:text-fg">
-                    <Plus className="size-3.5" /> Register the first machine
+                    <Plus className="size-3.5" /> Add your first machine
                   </button>
                 </div>
               ) : (
@@ -369,18 +369,18 @@ export function DigitalTwin() {
                       <div className="space-y-1.5 text-[10.5px] text-muted">
                         <div className="flex items-center gap-1.5">
                           <span className="size-1.5 rounded-full bg-[var(--color-accent)]" />
-                          Deviation index <span className="numeric text-fg">{number(twin?.anomaly_score, 2)}</span>
+                          Distance from normal <span className="numeric text-fg">{number(twin?.anomaly_score, 2)}</span>
                         </div>
                         <div>Severity <Badge tone={severityTone}>{twin?.severity ?? 'none'}</Badge></div>
-                        <div>Coverage <span className="numeric text-fg">{twin ? `${Math.round(twin.coverage.coverage * 100)}%` : '—'}</span></div>
+                        <div>Sensors understood <span className="numeric text-fg">{twin ? `${Math.round(twin.coverage.coverage * 100)}%` : '—'}</span></div>
                         <div>Trend <span className="text-fg">{snapshot.trend.direction}</span></div>
                       </div>
                     </div>
                     <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-                      <MiniStat label="Channels" value={twin ? `${twin.coverage.matched}/${twin.coverage.expected}` : '—'} />
-                      <MiniStat label="Samples" value={snapshot.sample_count} />
-                      <MiniStat label="Last cycle" value={snapshot.latest?.cycle ?? '—'} />
-                      <MiniStat label="Model RUL" value={snapshot.model ? `${number(snapshot.model.estimate, 0)} cyc` : '—'} />
+                      <MiniStat label="Sensors" value={twin ? `${twin.coverage.matched}/${twin.coverage.expected}` : '—'} />
+                      <MiniStat label="Readings" value={snapshot.sample_count} />
+                      <MiniStat label="Last run" value={snapshot.latest?.cycle ?? '—'} />
+                      <MiniStat label="Life left" value={snapshot.model ? `${number(snapshot.model.estimate, 0)} cyc` : '—'} />
                     </div>
                   </div>
                   {twin && (
@@ -394,7 +394,7 @@ export function DigitalTwin() {
                 </Panel>
 
                 <div className="grid gap-4 lg:grid-cols-2">
-                  <Panel title="Connection" subtitle="Manual and automatic ingest paths">
+                  <Panel title="How readings get in" subtitle="Type them in yourself, or let a gateway send them">
                     <div className="space-y-3">
                       <div>
                         <div className="flex items-center justify-between">
@@ -471,7 +471,7 @@ export function DigitalTwin() {
                     </div>
                   </Panel>
 
-                  <Panel title="Gateway credentials" subtitle={`Token prefix ${snapshot.device.token_prefix}…`}>
+                  <Panel title="Device access key" subtitle={`Key starts with ${snapshot.device.token_prefix}…`}>
                     <div className="space-y-2.5 text-[11px] leading-relaxed text-muted">
                       <p>
                         Send <span className="numeric text-fg">X-Device-Token</span> with every sample. The token is shown once at
@@ -504,7 +504,7 @@ export function DigitalTwin() {
                 </div>
 
                 {snapshot.device.mode === 'manual' && (
-                  <Panel title="Manual sample" subtitle="Values are scored on submit, never interpolated">
+                  <Panel title="Enter readings by hand" subtitle="Each reading is scored as you submit it; nothing is filled in for you">
                     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                       {snapshot.sensors.map((sensor) => (
                         <label key={sensor.key} className="block">
@@ -543,21 +543,21 @@ export function DigitalTwin() {
                 )}
 
                 <div className="grid gap-4 lg:grid-cols-2">
-                  <Panel title="Twin health" subtitle="Every accepted sample, in order">
+                  <Panel title="Health over time" subtitle="One point per reading accepted">
                     <AreaTrend data={chartData} xKey="seq" yKey="health" color="var(--chart-4)" height={180} name="Health" />
                   </Panel>
-                  <Panel title="Deviation index" subtitle="Peak-weighted channel deviation">
+                  <Panel title="Distance from normal" subtitle="How far the readings have drifted from this machine’s baseline">
                     <AreaTrend data={chartData} xKey="seq" yKey="anomaly" color="var(--chart-3)" height={180} name="Deviation" />
                   </Panel>
                 </div>
 
                 <div className="grid gap-4 xl:grid-cols-[1.15fr_1fr]">
-                  <Panel title="Channel readings" subtitle="Latest sample against the healthy baseline" bodyClassName="p-0">
+                  <Panel title="Latest readings" subtitle="Each sensor now, next to what is normal for this machine" bodyClassName="p-0">
                     <div className="max-h-[320px] overflow-auto">
                       <table className="w-full border-collapse text-left text-[11px]">
                         <thead className="sticky top-0 bg-[var(--color-surface)]">
                           <tr className="border-b border-[var(--color-line)]">
-                            {['Channel', 'Value', 'Baseline', 'Δ', 'z'].map((head) => (
+                            {['Sensor', 'Reading', 'Normal', 'Change', 'Z'].map((head) => (
                               <th key={head} className="px-3 py-2 text-[9px] font-medium uppercase tracking-[0.1em] text-faint">{head}</th>
                             ))}
                           </tr>
@@ -590,7 +590,7 @@ export function DigitalTwin() {
                     </div>
                   </Panel>
 
-                  <Panel title="Machine gateway" subtitle="Point a PLC bridge or script at this endpoint">
+                  <Panel title="Automatic feed" subtitle="For engineers: point a gateway or script at this address">
                     <pre className="max-h-[220px] overflow-auto rounded-[8px] border border-[var(--color-line)] bg-[var(--code-bg)] p-2.5 font-mono text-[10px] leading-relaxed text-muted">
 {connection}
                     </pre>

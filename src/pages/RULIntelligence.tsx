@@ -17,9 +17,9 @@ export function RULIntelligence() {
   return (
     <div className="space-y-4">
       <PageHeader
-        eyebrow="Intelligence · Prognostics"
-        title="RUL intelligence"
-        description={benchmark.protocol}
+        eyebrow="Understand · How long is left"
+        title="How long is left"
+        description={`How many runs each machine has left before it needs attention, and how well that estimate held up on machines whose real answer was known. ${benchmark.protocol}`}
         actions={<Badge tone="neutral">target clipped at {benchmark.clip} cycles</Badge>}
       />
 

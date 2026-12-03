@@ -97,11 +97,11 @@ export function LiveMonitoring() {
   return (
     <div className="space-y-4">
       <PageHeader
-        eyebrow="Operations · Streaming"
-        title="Live monitoring"
+        eyebrow="Watch · Live readings"
+        title="Live readings"
         description={
           meta?.source ??
-          'Replays a recorded C-MAPSS trajectory cycle by cycle, with the model estimates the build pipeline produced for each cycle.'
+          'A machine’s recorded readings, played back one run at a time, so you can watch its health and remaining life change.'
         }
         actions={
           <>
@@ -205,38 +205,38 @@ export function LiveMonitoring() {
       </Panel>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Stat label="Cycle" value={latest ? latest.cycle : '—'} unit={`of ${meta?.total_cycles ?? '—'}`}
-          tone="accent" hint="Recorded operating cycle" />
-        <Stat label="RUL estimate" value={latest?.rul.estimate != null ? number(latest.rul.estimate, 0) : '—'}
+        <Stat label="Run" value={latest ? latest.cycle : '—'} unit={`of ${meta?.total_cycles ?? '—'}`}
+          tone="accent" hint="One run of the machine" />
+        <Stat label="Life left" value={latest?.rul.estimate != null ? number(latest.rul.estimate, 0) : '—'}
           unit="cycles"
           hint={
             latest?.rul.lower != null && latest?.rul.upper != null
-              ? `80% band ${number(latest.rul.lower, 0)}–${number(latest.rul.upper, 0)}`
+              ? `Likely between ${number(latest.rul.lower, 0)} and ${number(latest.rul.upper, 0)}`
               : mode === 'local'
-                ? 'Band unavailable in local replay'
-                : 'No band at this cycle'
+                ? 'No range available for saved data'
+                : 'No range at this run'
           } />
         <Stat label="Health score" value={latest?.health != null ? number(latest.health, 0) : '—'}
           unit="/ 100" tone={latest?.health != null && latest.health < 60 ? 'warn' : 'default'}
           hint={latest ? healthCategory(latest.health) : '—'} />
-        <Stat label="Anomaly score" value={latest?.anomaly.score != null ? number(latest.anomaly.score, 2) : '—'}
+        <Stat label="Unusual behaviour" value={latest?.anomaly.score != null ? number(latest.anomaly.score, 2) : '—'}
           tone={latest?.anomaly.severity === 'high' || latest?.anomaly.severity === 'critical' ? 'bad' : 'default'}
           hint={
             latest?.anomaly.severity
-              ? `${latest.anomaly.severity} severity`
+              ? `How unusual: ${latest.anomaly.severity}`
               : mode === 'local'
-                ? 'Severity unavailable locally'
-                : 'No severity at this cycle'
+                ? 'Not available for saved data'
+                : 'Nothing unusual at this run'
           } />
-        <Stat label="Risk ≤ 30 cycles" value={latest?.risk_30 != null ? percent(latest.risk_30) : '—'}
-          hint="Empirical residual CDF at this cycle" />
+        <Stat label="Chance of trouble" value={latest?.risk_30 != null ? percent(latest.risk_30) : '—'}
+          hint="Within the next 30 runs" />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="RUL estimate" subtitle="Model prediction per recorded cycle">
+        <Panel title="Life left" subtitle="Estimate for each recorded run">
           <AreaTrend data={chartData} xKey="cycle" yKey="rul" color="var(--chart-1)" height={170} name="RUL" />
         </Panel>
-        <Panel title="Health score" subtitle="Transparent weighted score per cycle">
+        <Panel title="Health score" subtitle="How the score moved, run by run">
           <AreaTrend data={chartData} xKey="cycle" yKey="health" color="var(--chart-4)" height={170} name="Health" />
         </Panel>
       </div>
@@ -261,7 +261,7 @@ export function LiveMonitoring() {
           </p>
         </Panel>
 
-        <Panel title="Event log" subtitle="Transitions observed during this replay">
+        <Panel title="What changed" subtitle="Moments when the picture shifted during this replay">
           {events.length === 0 ? (
             <p className="text-[11px] text-muted">
               No health or anomaly escalation in the frames received so far.

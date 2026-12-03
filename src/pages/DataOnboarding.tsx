@@ -271,9 +271,9 @@ export function DataOnboarding() {
   return (
     <div className="space-y-4">
       <PageHeader
-        eyebrow="Platform · Onboarding"
-        title="Plant data onboarding"
-        description="Map a customer CSV into the canonical telemetry schema, validate it, and register each asset with the exact mapping used — before any model sees it."
+        eyebrow="Your data · Add your data"
+        title="Add your data"
+        description="Bring a CSV exported from your plant, match its columns to the sensor names this app expects, check the file, and register the machines — all before any model reads them."
         actions={<Badge tone="neutral">schema plant-telemetry-v1</Badge>}
       />
 

@@ -58,9 +58,9 @@ export function MaintenanceOptimiser() {
   return (
     <div className="space-y-4">
       <PageHeader
-        eyebrow="Intelligence · Decisions"
-        title="Maintenance optimiser"
-        description="Priority ranking and budget-constrained selection from predicted 30-cycle risk, RUL, criticality and the configured cost model."
+        eyebrow="Act · What to fix first"
+        title="What to fix first"
+        description="The order to work through machines when time or money is limited, weighing how soon each is likely to need work, how much running time it has left, and what it costs you if it stops."
         actions={<Badge tone="neutral">knapsack · 25-unit steps</Badge>}
       />
 

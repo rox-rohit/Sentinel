@@ -31,9 +31,9 @@ export function ModelLaboratory() {
   return (
     <div className="space-y-4">
       <PageHeader
-        eyebrow="Platform · MLOps"
-        title="Model laboratory"
-        description="Registered model versions, evaluation metrics and distribution drift. Models are only promoted by the build pipeline after held-out evaluation."
+        eyebrow="Your data · How accurate"
+        title="How accurate"
+        description="Every model behind the numbers in this app, how well it did on machines it had never seen, and whether new readings are drifting away from what it was trained on."
         actions={<Badge tone="healthy">{data.models.length} registered</Badge>}
       />
 

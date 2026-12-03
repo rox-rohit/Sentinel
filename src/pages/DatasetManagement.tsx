@@ -53,9 +53,9 @@ export function DatasetManagement() {
   return (
     <div className="space-y-4">
       <PageHeader
-        eyebrow="Platform · Data"
-        title="Dataset management"
-        description="Registered dataset versions, validation findings and automatically generated exploratory statistics."
+        eyebrow="Your data · Datasets"
+        title="Your datasets"
+        description="Every set of data this app has been given, what was checked when it arrived, and the first statistics produced from it."
         actions={<Badge tone="neutral">{data.datasets.length} versions</Badge>}
       />
 

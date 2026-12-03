@@ -16,9 +16,9 @@ export function PredictiveAnalytics() {
   return (
     <div className="space-y-4">
       <PageHeader
-        eyebrow="Operations · Prediction"
-        title="Predictive analytics"
-        description={`Failure horizon risk from the ${predictive.model} RUL model, with the empirical residual distribution as the uncertainty source.`}
+        eyebrow="Watch · Failure risk"
+        title="Failure risk"
+        description={`How likely each machine is to reach the end of its life within the next 30 runs. The chance comes from how accurate this model's past estimates actually were, so treat it as a probability, not a date.`}
         actions={<Badge tone="neutral">{predictive.method}</Badge>}
       />
 

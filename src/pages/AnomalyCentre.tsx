@@ -20,9 +20,9 @@ export function AnomalyCentre() {
   return (
     <div className="space-y-4">
       <PageHeader
-        eyebrow="Operations · Anomaly"
-        title="Anomaly detection centre"
-        description={centre.summary.ensemble}
+        eyebrow="Watch · Something looks off"
+        title="Something looks off"
+        description={`How unlike their own normal pattern each machine's recent readings are. A high number means the behaviour is strange — worth a look, not proof of a fault. ${centre.summary.ensemble}`}
         actions={<Badge tone="neutral">{number(centre.scored_rows, 0)} scored cycles</Badge>}
       />
 

@@ -44,12 +44,12 @@ export function FleetOverview() {
   return (
     <div className="space-y-4">
       <PageHeader
-        eyebrow="Operations · Fleet"
-        title="Fleet health overview"
+        eyebrow="Watch · All machines"
+        title="All machines"
         description={
           <>
-            {data_source}. {source === 'live' ? 'Live inference service' : 'Exported build artifacts'} ·{' '}
-            {relativeTime(data.meta.generated_at)} · pipeline {data.meta.pipeline}
+            How healthy every machine is right now, worst first. Open any machine to see what its readings say and what to expect next.{' '}
+            <span className="text-faint">({data_source} · updated {relativeTime(data.meta.generated_at)})</span>
           </>
         }
         actions={

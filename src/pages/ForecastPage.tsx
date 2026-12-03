@@ -42,9 +42,9 @@ export function ForecastPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        eyebrow="Intelligence · Forecasting"
-        title="Sensor forecasting"
-        description={validation.protocol}
+        eyebrow="Watch · Sensor forecasts"
+        title="Sensor forecasts"
+        description="Where each sensor reading is expected to go next, and how close those forecasts came when they were checked against readings the model had not seen."
         actions={
           <>
             <Badge tone="neutral">{forecast.all_horizons.length} horizons</Badge>

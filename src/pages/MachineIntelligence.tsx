@@ -28,9 +28,9 @@ export function MachineIntelligence() {
   return (
     <div className="space-y-4">
       <PageHeader
-        eyebrow="Operations · Assets"
-        title="Machine intelligence"
-        description="Condition, estimated remaining life and anomaly state for every monitored unit. Sorted by health, lowest first."
+        eyebrow="Watch · One machine"
+        title="One machine"
+        description="How each machine is doing right now: its health, how much running time it has left, and whether its behaviour looks unusual. The weakest machines come first."
         actions={<Badge tone="neutral">{rows.length} assets</Badge>}
       />
 

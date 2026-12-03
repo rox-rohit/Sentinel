@@ -33,9 +33,9 @@ export function HistoricalAnalytics() {
   return (
     <div className="space-y-4">
       <PageHeader
-        eyebrow="Intelligence · History"
-        title="Historical analytics"
-        description="Dataset-derived statistics: distribution shape, sensor correlation structure, degradation trajectories and unit-to-unit comparison."
+        eyebrow="Understand · Trends over time"
+        title="Trends over time"
+        description="How the machines have behaved across the recorded period: which sensors normally move together, what changes as a machine wears, and how machines differ from one another."
         actions={
           <div className="flex gap-1 rounded-[7px] border border-[var(--color-line)] p-0.5">
             {(['cmapss', 'ai4i'] as const).map((option) => (

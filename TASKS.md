@@ -330,6 +330,36 @@ release provenance, deploy guard, automatic rollback, readiness and uptime)
    timestamp parsing and unit conversion; retained asset versions.
 3. **Phase 6** — MLflow tracking + retraining workflow with promotion policy.
 
+### Phase 11 — Plain language for non-specialists ✅
+
+Goal: someone who has never heard of RUL, anomalies or a digital twin should
+understand every screen without training. The rule used throughout: a plain
+sentence first, the precise term second, and the jargon defined once in a place
+that is always reachable.
+
+- [x] Removed the developer footer from the sidebar (build name, API commit,
+      artifact age). Provenance still lives in `/api/v1/version` for operators,
+      not in the operator's face.
+- [x] Sidebar groups renamed to what the operator is doing — “Watch the
+      machines”, “Understand and act”, “Your data and settings” — with plain
+      item names (All machines, Live readings, Digital twin, Failure risk,
+      How long is left, What to fix first, How accurate).
+- [x] Help drawer (`src/components/layout/HelpDrawer.tsx`): three-paragraph
+      orientation plus ten glossary entries written in ordinary words, opened
+      from the header on any screen.
+- [x] Page titles and descriptions rewritten on every main page; the technical
+      protocol string is kept only after the plain sentence, never instead of it.
+- [x] Metric labels on Live readings and Digital twin renamed (RUL estimate →
+      Life left, Anomaly score → Unusual behaviour, Deviation index → Distance
+      from normal, Channels → Sensors, Risk ≤ 30 cycles → Chance of trouble).
+- [x] Live/Snapshot badge reads “Up to date” / “Saved results”.
+
+Remaining for this phase:
+1. Apply the same pass to panel subtitles and table headers on the predictive,
+   anomaly and maintenance pages.
+2. Add a one-line “what this number means” under each headline statistic.
+3. Give the assistant the glossary as context so its answers use the same words.
+
 ## Known limitations
 - Local metadata store defaults to SQLite; the hosted deployment uses PostgreSQL
   via `SENTINEL_DATABASE_URL`.
@@ -342,6 +372,9 @@ release provenance, deploy guard, automatic rollback, readiness and uptime)
   is still pending.
 - Twin auto feed runs in the single uvicorn process (thread per twin). Scaling
   to multiple instances needs a worker/queue or a single-leader deployment.
+- The deployed App Service keeps the Oryx build under `/tmp`; a platform
+  restart with a stale `/home/site/wwwroot` tree can serve the previous code.
+  `/api/v1/version` is the source of truth for what is actually serving.
 - The assistant's phrasing layer needs a provider key (Gemini, OpenAI or
   Anthropic). Without one it is deterministic retrieval over the loaded payload
   and will not answer outside the platform's data domains. Provider answers are

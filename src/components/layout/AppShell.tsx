@@ -21,64 +21,64 @@ import {
   X,
   Wifi,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
 import { AssistantDock } from '../assistant/AssistantDock'
-import { fetchVersion, type DatasetState } from '../../lib/api'
+import type { DatasetState } from '../../lib/api'
 import { cx } from '../../lib/cx'
 import { navigate, usePath } from '../../lib/router'
-import { relativeTime } from '../../lib/format'
+import { HelpDrawer } from './HelpDrawer'
 import { ThemeMenu } from './ThemeMenu'
 
 const NAV = [
   {
-    group: 'Operations',
+    group: 'Watch the machines',
     items: [
-      { href: '/', label: 'Fleet Overview', icon: LayoutDashboard },
-      { href: '/live', label: 'Live Monitoring', icon: Wifi },
-      { href: '/twins', label: 'Digital Twin', icon: Cpu },
-      { href: '/assets', label: 'Machine Intelligence', icon: Gauge },
-      { href: '/predictive', label: 'Predictive Analytics', icon: Activity },
-      { href: '/anomalies', label: 'Anomaly Centre', icon: AlertTriangle },
-      { href: '/rul', label: 'RUL Intelligence', icon: History },
-      { href: '/forecast', label: 'Forecasting', icon: TrendingUp },
+      { href: '/', label: 'All machines', icon: LayoutDashboard },
+      { href: '/live', label: 'Live readings', icon: Wifi },
+      { href: '/twins', label: 'Digital twin', icon: Cpu },
+      { href: '/assets', label: 'One machine', icon: Gauge },
+      { href: '/predictive', label: 'Failure risk', icon: Activity },
+      { href: '/anomalies', label: 'Something looks off', icon: AlertTriangle },
+      { href: '/rul', label: 'How long is left', icon: History },
+      { href: '/forecast', label: 'Sensor forecasts', icon: TrendingUp },
     ],
   },
   {
-    group: 'Intelligence',
+    group: 'Understand and act',
     items: [
-      { href: '/explainability', label: 'Explainable AI', icon: Sparkles },
-      { href: '/maintenance', label: 'Maintenance Optimiser', icon: Wrench },
-      { href: '/analytics', label: 'Historical Analytics', icon: Radio },
+      { href: '/explainability', label: 'Why it says this', icon: Sparkles },
+      { href: '/maintenance', label: 'What to fix first', icon: Wrench },
+      { href: '/analytics', label: 'Trends over time', icon: Radio },
     ],
   },
   {
-    group: 'Platform',
+    group: 'Your data and settings',
     items: [
-      { href: '/models', label: 'Model Laboratory', icon: FlaskConical },
-      { href: '/onboarding', label: 'Data Onboarding', icon: PlugZap },
-      { href: '/datasets', label: 'Dataset Management', icon: Database },
-      { href: '/settings', label: 'System Settings', icon: Settings },
+      { href: '/models', label: 'How accurate', icon: FlaskConical },
+      { href: '/onboarding', label: 'Add your data', icon: PlugZap },
+      { href: '/datasets', label: 'Your datasets', icon: Database },
+      { href: '/settings', label: 'Settings', icon: Settings },
     ],
   },
 ]
 
 const TITLES: Record<string, string> = {
-  '/': 'Fleet Overview',
-  '/live': 'Live Monitoring',
-  '/twins': 'Machine Twin Studio',
-  '/assets': 'Machine Intelligence',
-  '/predictive': 'Predictive Analytics',
-  '/anomalies': 'Anomaly Detection Centre',
-  '/rul': 'RUL Intelligence',
-  '/forecast': 'Sensor Forecasting',
-  '/explainability': 'Explainable AI',
-  '/maintenance': 'Maintenance Optimiser',
-  '/analytics': 'Historical Analytics',
-  '/models': 'Model Laboratory',
-  '/onboarding': 'Plant Data Onboarding',
-  '/datasets': 'Dataset Management',
-  '/settings': 'System Settings',
+  '/': 'All machines',
+  '/live': 'Live readings',
+  '/twins': 'Digital twin',
+  '/assets': 'One machine',
+  '/predictive': 'Failure risk',
+  '/anomalies': 'Something looks off',
+  '/rul': 'How long is left',
+  '/forecast': 'Sensor forecasts',
+  '/explainability': 'Why it says this',
+  '/maintenance': 'What to fix first',
+  '/analytics': 'Trends over time',
+  '/models': 'How accurate',
+  '/onboarding': 'Add your data',
+  '/datasets': 'Your datasets',
+  '/settings': 'Settings',
 }
 
 export function AppShell({
@@ -92,24 +92,9 @@ export function AppShell({
 }) {
   const path = usePath()
   const [open, setOpen] = useState(false)
-  const title = path.startsWith('/assets/') ? 'Machine Digital Twin' : (TITLES[path] ?? 'SENTINEL')
+  const title = path.startsWith('/assets/') ? 'Digital twin' : (TITLES[path] ?? 'SENTINEL')
   const snapshot = dataset.data
   const live = dataset.source === 'live'
-  const [deployed, setDeployed] = useState<string | null>(null)
-
-  // The API reports the commit it is actually serving, so the sidebar can show
-  // what is running instead of what this bundle was built from.
-  useEffect(() => {
-    if (!live) {
-      setDeployed(null)
-      return
-    }
-    let alive = true
-    void fetchVersion()
-      .then((info) => { if (alive) setDeployed(info.short_commit) })
-      .catch(() => { if (alive) setDeployed(null) })
-    return () => { alive = false }
-  }, [live])
 
   return (
     <div className="flex min-h-screen bg-bg text-fg">
@@ -178,22 +163,6 @@ export function AppShell({
           ))}
         </nav>
 
-        <div className="border-t border-[var(--color-line)] px-4 py-3 text-[10px] text-faint">
-          <div className="flex items-center justify-between">
-            <span>Build</span>
-            <span className="numeric">{snapshot.meta.build_version}</span>
-          </div>
-          <div className="mt-1 flex items-center justify-between">
-            <span>API build</span>
-            <span className="numeric" title={live ? 'Commit the API is serving' : 'API offline'}>
-              {live ? (deployed ?? '…') : 'offline'}
-            </span>
-          </div>
-          <div className="mt-1 flex items-center justify-between">
-            <span>Artifacts</span>
-            <span className="numeric">{relativeTime(snapshot.meta.generated_at)}</span>
-          </div>
-        </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -214,16 +183,19 @@ export function AppShell({
                   ? 'border-[var(--good-line)] bg-[var(--good-soft)] text-[var(--color-good)]'
                   : 'border-[var(--color-line-strong)] bg-[var(--overlay-1)] text-muted',
               )}
-              title={live ? 'Reading live FastAPI responses' : `API unavailable (${dataset.error}). Showing exported build artifacts.`}
+              title={live
+                ? 'Reading live values from the service'
+                : 'The service cannot be reached, so the last saved results are shown.'}
             >
               <span className={cx('size-1.5 rounded-full bg-current', live && 'animate-[pulse-soft_2.6s_ease-in-out_infinite]')} />
-              {live ? 'Live API' : 'Snapshot'}
+              {live ? 'Up to date' : 'Saved results'}
             </span>
+            <HelpDrawer />
             <ThemeMenu />
             <button
               onClick={refresh}
               className="flex items-center gap-1.5 rounded-[7px] border border-[var(--color-line)] px-2.5 py-1.5 text-[11px] text-muted transition-colors hover:border-[var(--color-line-strong)] hover:text-fg"
-              title="Reload data"
+              title="Load the latest readings again"
             >
               <RefreshCw className="size-3.5" />
               <span className="hidden sm:inline">Refresh</span>

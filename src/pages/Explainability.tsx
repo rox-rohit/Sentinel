@@ -17,9 +17,9 @@ export function Explainability() {
   return (
     <div className="space-y-4">
       <PageHeader
-        eyebrow="Intelligence · Attribution"
-        title="Explainable AI"
-        description={xai.method}
+        eyebrow="Understand · Why it says this"
+        title="Why it says this"
+        description="Which sensors pushed each prediction up or down. This explains the model's reasoning — it is not proof of a physical cause, so a flagged sensor still needs a person to check the machine."
         actions={<Badge tone="neutral">{xai.dataset.toUpperCase()} classifier</Badge>}
       />
 
