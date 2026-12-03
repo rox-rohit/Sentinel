@@ -272,20 +272,28 @@ jobs:
           # Restart the site between attempts and print the deployment table so
           # the reason is visible in this log instead of only in the portal.
           deploy_once() {
+            # --clean removes the previous extraction, so a stale Oryx output or
+            # old site content cannot fail or bloat the next deployment.
             az webapp deploy \
               --resource-group "$RESOURCE_GROUP" \
               --name "$API_APP_NAME" \
               --src-path stage.zip \
               --type zip \
+              --clean true \
               --async true
           }
 
           for attempt in 1 2 3; do
-            if deploy_once; then
+            if output=$(deploy_once 2>&1); then
+              echo "$output"
               echo "zip deploy accepted on attempt ${attempt}"
               exit 0
             fi
-            echo "::warning::zip deploy attempt ${attempt} was rejected by the platform"
+            echo "$output"
+            # Surface the platform's own message as an annotation: the run page
+            # shows it even when the log is inconvenient to open.
+            reason=$(printf '%s' "$output" | tr '\n' ' ' | cut -c1-600)
+            echo "::error title=zip deploy attempt ${attempt} rejected::${reason}"
             az webapp show -g "$RESOURCE_GROUP" -n "$API_APP_NAME" \
               --query "{state:state,availability:availabilityState}" -o json || true
             az webapp log deployment list -g "$RESOURCE_GROUP" -n "$API_APP_NAME" \
