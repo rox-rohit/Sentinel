@@ -2,9 +2,16 @@
 
 The GitHub Actions deploy job writes ``artifacts/build-info.json`` into the
 packaged API and sets ``SENTINEL_BUILD_COMMIT`` / ``SENTINEL_BUILD_TIME`` as App
-Service settings. The environment wins over the packaged file, because a new zip
-can be deployed onto an instance whose package file is stale, while an app
-setting is applied with the deployment itself.
+Service settings.
+
+The *packaged file wins* over the environment. The deploy job applies the
+settings only after it has proved the instance serves the new commit, so an
+environment-first precedence makes ``/version`` report the previous commit for
+the whole window in which the gate is looking for the new one — the gate could
+never pass, and every run ended in a rollback. The packaged file travels inside
+the artifact whose tests passed, so it is also the more honest source. The
+settings stay as a fallback (and as an audit trail the deploy job writes once the
+gate has passed).
 
 The point is to make "which commit is actually serving traffic" a single HTTP
 call instead of a guess, so the deploy pipeline can refuse to report success for
@@ -39,18 +46,20 @@ def _packaged() -> dict:
 def build_info() -> dict:
     """Commit, build time and run id for this instance, with their source."""
     packaged = _packaged()
+    packaged_commit = str(packaged.get("commit") or "").strip()
     env_commit = (os.environ.get(COMMIT_ENV) or "").strip()
-    commit = env_commit or str(packaged.get("commit") or UNKNOWN)
+    commit = packaged_commit or env_commit or UNKNOWN
     built_at = (
-        (os.environ.get(BUILT_AT_ENV) or "").strip()
-        or str(packaged.get("built_at") or UNKNOWN)
+        str(packaged.get("built_at") or "").strip()
+        or (os.environ.get(BUILT_AT_ENV) or "").strip()
+        or UNKNOWN
     )
-    run_id = (os.environ.get(RUN_ENV) or "").strip() or packaged.get("run_id")
+    run_id = packaged.get("run_id") or (os.environ.get(RUN_ENV) or "").strip()
 
-    if env_commit:
-        source = "environment"
-    elif packaged:
+    if packaged_commit:
         source = "package"
+    elif env_commit:
+        source = "environment"
     else:
         source = UNKNOWN
 
