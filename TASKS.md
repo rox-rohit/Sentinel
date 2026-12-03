@@ -354,6 +354,11 @@ that is always reachable.
       from normal, Channels → Sensors, Risk ≤ 30 cycles → Chance of trouble).
 - [x] Live/Snapshot badge reads “Up to date” / “Saved results”.
 
+- [x] Hosted fixes found while checking this page: twin creation now works
+      against the deployed API (no `/devices` on the served build), the replay
+      socket 404 is fixed by shipping `websockets`, and `/version` reports the
+      packaged commit instead of a stale app setting.
+
 Remaining for this phase:
 1. Apply the same pass to panel subtitles and table headers on the predictive,
    anomaly and maintenance pages.

@@ -284,7 +284,31 @@ Domain* column is informational. What makes a domain primary is DNS plus a
 validated custom domain — which is steps 1–5 above, all of them in GoDaddy and
 the Azure portal rather than in this repository.
 
-## 9. What is deliberately not automated
+## 9. Two failures that only appear when hosted
+
+**The replay socket 404s while every other route works.** uvicorn without a
+WebSocket implementation does not merely fail to upgrade — it answers the
+handshake with `404`. `requirements.txt` therefore pins `websockets`. Symptom
+that identifies it in one call: `GET /api/v1/replay/units` returns 200 and
+`wss://<host>/api/v1/ws/replay/FD001-001` returns HTTP 404 on the same process.
+Live Monitoring then falls back to the recorded local replay, which looks like
+"streaming is broken" rather than "the upgrade is missing".
+
+**`/version` disagrees with what is serving.** `sentinel/build_info.py` prefers
+the packaged `artifacts/build-info.json` and treats `SENTINEL_BUILD_COMMIT` as a
+fallback. The deploy job writes that setting only after its gate has passed, so
+an environment-first precedence made `/version` describe the previous release for
+exactly the window the gate polls it; those runs failed a gate their deployment
+had already satisfied. Provenance travels with the artifact instead.
+
+**A restart can expose a stale tree.** Oryx builds under `/tmp`, and
+`/home/site/wwwroot` can still hold an older tree. `startup.sh` resolves its root
+from Oryx's exported `PYTHONPATH` and only falls back to `wwwroot`, so after a
+restart that drops the extraction, the previous code is served. `/api/v1/version`
+is the check that answers which tree is live; recovering means deploying again (or
+rewriting `wwwroot` from the package through the SCM file API).
+
+## 10. What is deliberately not automated
 
 * No database migrations tool: the store uses `create_all` plus in-place
   `ALTER TABLE` additions (`sentinel/store/db.py`). A destructive schema change
