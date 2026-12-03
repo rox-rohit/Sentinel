@@ -274,7 +274,9 @@ jobs:
           deploy_once() {
             # --clean removes the previous extraction, so a stale Oryx output or
             # old site content cannot fail or bloat the next deployment.
-            az webapp deploy \
+            # timeout: a wedged Kudu deployment can make this call block for
+            # ever; a bounded attempt plus a site restart clears it.
+            timeout 480 az webapp deploy \
               --resource-group "$RESOURCE_GROUP" \
               --name "$API_APP_NAME" \
               --src-path stage.zip \
@@ -282,6 +284,12 @@ jobs:
               --clean true \
               --async true
           }
+
+          # A previous deployment that never finished leaves Kudu refusing new
+          # ones; a restart is the documented way to clear that state.
+          echo "restarting the site before the first upload"
+          az webapp restart -g "$RESOURCE_GROUP" -n "$API_APP_NAME" -o none || true
+          sleep 45
 
           for attempt in 1 2 3; do
             if output=$(deploy_once 2>&1); then
