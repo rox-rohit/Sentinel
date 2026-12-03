@@ -307,20 +307,31 @@ jobs:
           echo "::error::the API zip deploy was rejected three times; the deployment table above is the platform's reason"
           exit 1
 
+      # A deployment record is not evidence that traffic is on the new build: a
+      # stale record made an earlier run apply provenance to the previous code.
+      # The gate is therefore the instance itself — /version must report this
+      # commit (provenance travels inside the package) before settings change.
       - name: Wait for the API deployment
         run: |
           set -euo pipefail
-          for attempt in $(seq 1 60); do
-            latest="$(az webapp log deployment list -g "$RESOURCE_GROUP" -n "$API_APP_NAME" \
-              --query "[?status==\`4\`].end_time | sort(@) | [-1]" -o tsv 2>/dev/null || true)"
-            if [ -n "$latest" ] && [ "${latest:0:16}" \> "${DEPLOY_STARTED:0:16}" ]; then
-              echo "Oryx build and deployment finished at $latest"
+          api="https://${API_HOST}/api/v1"
+          served_commit() {
+            curl -fsS --max-time 20 "$api/version" 2>/dev/null \
+              | python -c 'import json,sys; print(json.load(sys.stdin).get("commit",""))' 2>/dev/null \
+              || true
+          }
+          for attempt in $(seq 1 40); do
+            served="$(served_commit)"
+            if [ "$served" = "$GITHUB_SHA" ]; then
+              echo "instance is serving $served after $attempt checks"
               exit 0
             fi
-            echo "attempt $attempt: newest successful deployment is ${latest:-none}"
+            latest="$(az webapp log deployment list -g "$RESOURCE_GROUP" -n "$API_APP_NAME" \
+              --query "[?status==\`4\`].end_time | sort(@) | [-1]" -o tsv 2>/dev/null || true)"
+            echo "attempt $attempt: serving ${served:-none}, expected $GITHUB_SHA, newest successful deployment ${latest:-none}"
             sleep 15
           done
-          echo "::error::the API deployment did not finish within 15 minutes"
+          echo "::error::the instance never served this commit within 10 minutes"
           az webapp log deployment list -g "$RESOURCE_GROUP" -n "$API_APP_NAME" \
             --query "[].{status:status,message:message,start:start_time,end:end_time}" -o table || true
           exit 1
@@ -405,10 +416,15 @@ jobs:
           done
 
           # The instance must be serving the commit this run built and tested.
-          deployed_commit="$(curl -fsS --max-time 20 "$api/version" \
-            | python -c 'import json,sys; print(json.load(sys.stdin)["commit"])')"
-          echo "deployed commit: $deployed_commit (expected $GITHUB_SHA)"
-          test "$deployed_commit" = "$GITHUB_SHA"
+          # The settings change above restarts the app, so poll rather than race it.
+          serving_commit() {
+            local commit
+            commit="$(curl -fsS --max-time 20 "$api/version" \
+              | python -c 'import json,sys; print(json.load(sys.stdin)["commit"])')"
+            echo "serving commit: ${commit} (expected ${GITHUB_SHA})"
+            test "$commit" = "$GITHUB_SHA"
+          }
+          retry 18 10 serving_commit
 
           preflight="$(curl -sS -D /tmp/preflight-headers -o /dev/null -w '%{http_code}' \
             --max-time 20 -X OPTIONS "$api/fleet/summary" \
