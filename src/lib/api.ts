@@ -171,22 +171,50 @@ export async function fetchVersion(): Promise<BuildVersion> {
   return getJson<BuildVersion>('/version', 6000)
 }
 
+export type AssistantProvider = 'gemini' | 'openai' | 'anthropic'
+
 export interface AssistantAnswer {
   answer: string
-  source: 'gemini' | 'guard'
+  source: AssistantProvider | 'guard'
   model: string | null
+  provider?: AssistantProvider | null
   build: string
+}
+
+export interface AssistantProviderInfo {
+  name: AssistantProvider
+  label: string
+  enabled: boolean
+  model: string
+  models: string[]
+}
+
+export interface AssistantStatus {
+  enabled: boolean
+  provider: AssistantProvider | null
+  model: string | null
+  providers: AssistantProviderInfo[]
+  grounded: boolean
+}
+
+/** Which providers have a server-side key, and which one answers by default. */
+export async function fetchAssistantStatus(): Promise<AssistantStatus> {
+  return getJson<AssistantStatus>('/assistant/status', 6000)
 }
 
 /**
  * Ask the backend assistant. The server refuses security questions, and answers
  * only from the build payload it exported; 503 means no provider key is set, in
- * which case the console's local retrieval answers instead.
+ * which case the console's local retrieval answers instead. `provider` picks a
+ * configured vendor and is ignored by deployments that only have one key.
  */
-export async function askAssistantApi(question: string): Promise<AssistantAnswer> {
+export async function askAssistantApi(
+  question: string,
+  provider?: AssistantProvider | null,
+): Promise<AssistantAnswer> {
   return requestJson<AssistantAnswer>('/assistant/ask', {
     method: 'POST',
-    body: { question },
+    body: provider ? { question, provider } : { question },
     timeoutMs: 30000,
   })
 }

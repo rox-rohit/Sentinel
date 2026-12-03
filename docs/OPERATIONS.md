@@ -124,7 +124,7 @@ needs its 12 s timeout for the first request.
 | Mutations return 401 | Console has no operator key for this session | Enter it under System Settings; then retry |
 | Console shows `Snapshot` | CORS origin or API host unreachable | Check `/health/ready`; the origin must match `SENTINEL_CORS_ORIGINS` |
 
-## 7. Assistant (grounded Gemini answers)
+## 7. Assistant (grounded answers: Gemini, ChatGPT or Claude)
 
 `POST /api/v1/assistant/ask` answers questions about the build. Two independent
 layers, in this order:
@@ -134,61 +134,135 @@ layers, in this order:
    injection, system prompts and infrastructure access are refused with a fixed
    answer. This happens **before** any provider call, so the refusal does not
    depend on the model.
-2. **Grounded phrasing** (`sentinel/assistant/gemini.py`) — when
-   `SENTINEL_GEMINI_API_KEY` is set, Gemini receives one sanitized JSON context
-   built from the exported snapshot and is instructed to state nothing that is
-   not in it. The context builder drops credential-shaped keys and is bounded to
-   ~9 KB, so the model cannot see the database URL, the operator key or the
-   device tokens.
+2. **Grounded phrasing** (`sentinel/assistant/providers.py`) — one of three
+   interchangeable vendors phrases one sanitized JSON context built from the
+   exported snapshot and is instructed to state nothing that is not in it. The
+   context builder drops credential-shaped keys and is bounded to ~9 KB, so the
+   model cannot see the database URL, the operator key or the device tokens.
 
-`GET /api/v1/assistant/status` reports `enabled`, the allowlisted model and the
-fallback. Without a key the ask route answers **503** and the console falls back
-to its local deterministic retrieval, which needs no key.
+Three providers, one contract. The guard, the context, the instructions and the
+model allowlists are shared; only the transport differs. Add whichever keys you
+have as repository secrets — the deploy job writes every present key to the app
+and never into the console bundle:
 
-Enable it by adding the repository secret `GEMINI_API_KEY` (Google AI Studio).
-The deploy job writes it to the app as `SENTINEL_GEMINI_API_KEY` and never
-into the console bundle. Model allowlist: `gemini-2.5-flash` (default),
-`gemini-2.5-pro`, `gemini-2.0-flash`, `gemini-2.0-flash-lite`; override with the
-`SENTINEL_GEMINI_MODEL` app setting. Requests are capped at 12/minute per
-process to protect the owner's quota.
+| Provider | Repository secret | App setting | Default model | Allowlist |
+|---|---|---|---|---|
+| Gemini | `GEMINI_API_KEY` | `SENTINEL_GEMINI_API_KEY` | `gemini-2.5-flash` | `gemini-2.5-flash`, `gemini-2.5-pro`, `gemini-2.0-flash`, `gemini-2.0-flash-lite` |
+| ChatGPT (OpenAI) | `OPENAI_API_KEY` | `SENTINEL_OPENAI_API_KEY` | `gpt-4o-mini` | `gpt-4o-mini`, `gpt-4o`, `gpt-4.1-mini`, `gpt-4.1`, `gpt-5-mini`, `gpt-5` |
+| Claude (Anthropic) | `ANTHROPIC_API_KEY` | `SENTINEL_ANTHROPIC_API_KEY` | `claude-sonnet-4-5` | `claude-sonnet-4-5`, `claude-haiku-4-5`, `claude-opus-4-1`, `claude-sonnet-4` |
+
+**Selection.** `SENTINEL_ASSISTANT_PROVIDER` (repository variable of the same name)
+names the default when its key exists; otherwise the first configured provider in
+registry order: gemini → openai → anthropic. A single request can override it with
+`{"question": "…", "provider": "openai"}`. Asking for a provider whose key is
+absent answers **503** instead of silently using another vendor, so the console
+never attributes an answer to the wrong model.
+
+**Models.** Override with `SENTINEL_GEMINI_MODEL`, `SENTINEL_OPENAI_MODEL` or
+`SENTINEL_ANTHROPIC_MODEL` (portal app setting, or `az webapp config appsettings
+set`). A name outside the allowlist is rejected and the default is used with a
+warning: an unvetted model name is a spend and a quality risk, not a preference.
+
+**Status.** `GET /api/v1/assistant/status` reports `enabled`, the answering
+`provider` and `model`, and a `providers` array with each vendor's `enabled`,
+`model` and allowlist. Without any key the ask route answers **503** and the
+console falls back to its local deterministic retrieval.
+
+**Console.** The dock shows a model picker only when two or more keys are
+configured; with one key there is nothing to choose. The source line under each
+answer names the model that phrased it, e.g. `gpt-4o-mini · grounded on build …`.
+
+**Cost.** 12 requests/minute per process across providers and 700 output tokens
+per answer: the endpoint spends the owner's quota and the public API has no
+per-user identity to meter. For a public demo use the cheap defaults
+(`gemini-2.5-flash`, `gpt-4o-mini`, `claude-haiku-4-5`).
 
 What it will not do: read the database directly, answer outside the payload, or
 quote its own instructions. If the context lacks a number, the correct answer is
 that the field is missing — that is a product requirement, not a limitation.
 
-## 8. Custom domain (roxyfoxy.online)
+## 8. Custom domain (`roxyfoxy.com`, bought at GoDaddy)
 
-State observed on 2026-12-01: the apex forwards (301) to
-`victorious-sky-062450900.3.azurestaticapps.net`, `www` is a CNAME to
-`sentinel-api-l1fit9.azurewebsites.net` (the **API**, which is the wrong target
-for a console), and there is no `_dnsauth` TXT record. That combination is why
-the domain cannot be made the primary hostname: Azure has nothing validated to
-bind, and a registrar forwarding rule keeps answering first.
+Two domains are owned: **`roxyfoxy.com`** (GoDaddy, the intended canonical one) and
+`roxyfoxy.online` (bought earlier). Both console origins are already allowed by
+`SENTINEL_CORS_ORIGINS`; nothing in the app needs a rebuild when the domain
+switches, because the console calls the API by its own hostname and the API
+allows the domain origins.
 
-Intended layout:
+State observed on **2026-12-03** for `roxyfoxy.com`: the zone is served by
+GoDaddy, has a **wildcard `A *` record → `74.220.199.6`** (GoDaddy's parked
+page), so `roxyfoxy.com`, `www` and even a random name all resolve there. The
+parked page answers **HTTP 200** but there is no certificate, so `https://
+roxyfoxy.com` fails the TLS handshake. There is no `www` CNAME, no `_dnsauth` TXT
+and no `api` record of its own — Azure has nothing to validate, which is why the
+domain cannot be added as a custom domain yet.
 
-| Hostname | Target | Records |
+`roxyfoxy.online` (2026-12-01) still forwards (301) to
+`victorious-sky-062450900.3.azurestaticapps.net`, its `www` is a CNAME to
+`sentinel-api-l1fit9.azurewebsites.net` (the **API**, the wrong target for a
+console), and it has no `_dnsauth` TXT record either. A registrar forwarding rule
+answers before DNS does.
+
+Delete the wildcard `A *` once the real `www`/`api` records exist: it is not an
+error by itself, but it makes `nslookup` look healthy for a hostname that has no
+binding, which is exactly the kind of false signal that wasted time on
+`roxyfoxy.online`.
+
+### Target layout
+
+| Hostname | Serves | Records at GoDaddy |
 |---|---|---|
-| `roxyfoxy.online` (apex) | Static Web App (console) | `TXT _dnsauth` from the SWA custom-domain blade, plus `ALIAS`/`A` to the SWA host |
-| `www.roxyfoxy.online` | Static Web App (console) | `CNAME` → `victorious-sky-062450900.3.azurestaticapps.net` |
-| `api.roxyfoxy.online` | App Service (API) | `CNAME` → `sentinel-api-l1fit9.azurewebsites.net`, `TXT asuid.api` → the app's `customDomainVerificationId` |
+| `www.roxyfoxy.com` | Static Web App (console) | `CNAME www` → `victorious-sky-062450900.3.azurestaticapps.net` + `TXT _dnsauth.www` (value from the SWA blade) |
+| `roxyfoxy.com` (apex) | redirect | **Forwarding** 301 → `https://www.roxyfoxy.com` (GoDaddy has no ALIAS/CNAME-flattening, so an apex `CNAME` is invalid) |
+| `api.roxyfoxy.com` | App Service (API) | `CNAME api` → `sentinel-api-l1fit9.azurewebsites.net` + `TXT asuid.api` → the app's `customDomainVerificationId` |
+| `roxyfoxy.online`, `www.roxyfoxy.online` | redirect | Forwarding 301 → `https://www.roxyfoxy.com` (or drop them) |
 
-The console and API are separate hosts; putting the console on the API host
-produces the 404/CORS confusion seen today. Steps in order:
+`www` is the custom domain because that is the only shape GoDaddy DNS can prove
+to Azure Static Web Apps. The apex then redirects to it, which is the normal
+pattern for a static site on a registrar without ALIAS support. If the apex must
+serve the console directly, move the DNS zone to Azure DNS or Cloudflare (both
+support ALIAS/flattening) — that is a nameserver change, not an Azure setting.
 
-1. Delete the forwarding rule at the registrar (it wins over DNS).
-2. In the Static Web App → **Custom domains**, add `roxyfoxy.online`; copy the
-   `_dnsauth` TXT value it shows, add it at the registrar, then validate.
-3. Point `www` at the SWA host with a CNAME and add it as a second custom domain.
-4. Add `api` as an App Service custom domain with its CNAME and `asuid` TXT.
-5. Rebuild the console with `VITE_API_BASE_URL` pointing at the API host (already
-   the case) — `SENTINEL_CORS_ORIGINS` already allows both domain origins, so no
-   CORS change is needed after the switch.
+### Steps, in order (GoDaddy)
+
+1. **Remove the old forwarding.** GoDaddy → *My Products* → the domain → *DNS* →
+   **Forwarding** tab: delete every rule for `roxyfoxy.com` and
+   `roxyfoxy.online`. A forwarding rule wins over DNS and is why validation
+   keeps failing today.
+2. **Prove `www` to the console.** Azure Portal → the Static Web App → *Custom
+   domains* → **+ Add** → `www.roxyfoxy.com`. Copy the `_dnsauth.www` TXT value it
+   shows, add it in GoDaddy → *DNS* → *Add record* (`TXT`, name `_dnsauth.www`),
+   wait a few minutes, then **Validate**. The managed certificate is issued
+   automatically.
+3. **Add the CNAME.** In GoDaddy: `CNAME`, name `www`, value
+   `victorious-sky-062450900.3.azurestaticapps.net` (`www` may already be a
+   `CNAME` pointing at the API — replace it).
+4. **Apex redirect.** GoDaddy → *Forwarding* → add `roxyfoxy.com` →
+   `https://www.roxyfoxy.com`, permanent (301), forwarding only (masking off).
+5. **API hostname.** `az webapp show -g sentinel-rg -n sentinel-api-l1fit9
+   --query customDomainVerificationId -o tsv`, then at GoDaddy add
+   `CNAME api` → `sentinel-api-l1fit9.azurewebsites.net` and
+   `TXT asuid.api` → that value. In the App Service → *Custom domains* → add
+   `api.roxyfoxy.com` (SNI certificate, free managed cert).
+6. **Point the console at the API hostname** (optional but tidy): set the CI
+   variable `VITE_API_BASE_URL=https://api.roxyfoxy.com/api/v1` and re-run the
+   workflow; `SENTINEL_CORS_ORIGINS` already allows both domains.
+
+### Verify
+
+```bash
+nslookup www.roxyfoxy.com          # CNAME -> *.azurestaticapps.net
+nslookup -type=TXT _dnsauth.www.roxyfoxy.com
+nslookup api.roxyfoxy.com          # CNAME -> *.azurewebsites.net
+curl -sI https://roxyfoxy.com | head -3      # 301 -> https://www.roxyfoxy.com
+curl -s https://api.roxyfoxy.com/api/v1/version
+```
 
 There is no "default domain" setting to clear: `*.azurewebsites.net` and
-`*.azurestaticapps.net` always remain reachable. What makes the domain primary
-is DNS plus a validated custom domain, and removing the forwarding rule is the
-step that currently blocks it.
+`*.azurestaticapps.net` always remain reachable, and the portal's *Default
+Domain* column is informational. What makes a domain primary is DNS plus a
+validated custom domain — which is steps 1–5 above, all of them in GoDaddy and
+the Azure portal rather than in this repository.
 
 ## 9. What is deliberately not automated
 

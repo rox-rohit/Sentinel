@@ -41,10 +41,16 @@ class AlertActionRequest(BaseModel):
 
 
 class AssistantAskRequest(BaseModel):
-    """One question for the grounded console assistant."""
+    """One question for the grounded console assistant.
+
+    ``provider`` selects a configured vendor (Gemini, OpenAI or Anthropic); when
+    omitted the deployment's default provider answers.
+    """
 
     question: str = Field(..., min_length=2, max_length=400,
                           description="Question about fleet state, alerts, metrics, datasets or the twin")
+    provider: Literal["gemini", "openai", "anthropic"] | None = Field(
+        None, description="Optional provider override; the key must be configured server-side")
 
 
 class RULRequest(BaseModel):

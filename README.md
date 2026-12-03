@@ -8,7 +8,7 @@ validated data, predictions, explanations and budget-constrained maintenance
 decisions. It is built as a real system — a Python data/ML backend, a FastAPI
 service and a React operations console — on two public research datasets.
 
-![status](https://img.shields.io/badge/tests-101%20passing-2dd4a7)
+![status](https://img.shields.io/badge/tests-107%20passing-2dd4a7)
 ![python](https://img.shields.io/badge/python-3.11%2B-35d6f2)
 ![node](https://img.shields.io/badge/node-20%2B-35d6f2)
 
@@ -38,7 +38,7 @@ deploy pipeline and the ten-minute uptime probe assert it.
 | What will the sensor do? | Sensor forecasting | Statistical baselines and gradient boosting, chronological validation |
 | Is it streaming? | Live monitoring | Recorded C-MAPSS replay over WebSocket, labelled recorded |
 | Can I connect a real machine? | Machine twin | Token-authenticated ingest, manual entry or auto feed, baseline-relative health |
-| Can I just ask? | Assistant | Grounded answers from the build payload: Gemini phrases them when a key is configured, local retrieval otherwise; security questions are refused |
+| Can I just ask? | Assistant | Grounded answers from the build payload: Gemini, ChatGPT or Claude phrases them when a key is configured, local retrieval otherwise; security questions are refused |
 | How does our data get in? | Plant onboarding | CSV → mapping profile → validation + drift gate → per-asset baseline + health |
 
 ## Screenshots
@@ -213,7 +213,8 @@ visibly instead of lying:
 | Are mutations open? | Every mutating route needs the operator key; `SENTINEL_REQUIRE_API_KEY` fails closed |
 | Monitoring | `.github/workflows/uptime.yml` probes readiness, one read and the console shell every 10 minutes |
 | Assistant answers | `POST /api/v1/assistant/ask` answers only from the exported build; a security guard refuses credential/access questions before any provider call, and a key-less deployment falls back to in-console retrieval |
-| Custom domain | `SENTINEL_CORS_ORIGINS` includes `https://roxyfoxy.online` and `https://www.roxyfoxy.online`, so the console works from the domain once DNS points at it |
+| Which model answers? | Gemini, ChatGPT (OpenAI) and Claude (Anthropic) are interchangeable: add `GEMINI_API_KEY`, `OPENAI_API_KEY` and/or `ANTHROPIC_API_KEY`; the first configured answers, `SENTINEL_ASSISTANT_PROVIDER` picks the default, and `/assistant/status` lists all three |
+| Custom domain | `SENTINEL_CORS_ORIGINS` includes `https://roxyfoxy.com`, `https://www.roxyfoxy.com`, `https://roxyfoxy.online` and `https://www.roxyfoxy.online`; DNS records and GoDaddy steps are in `docs/OPERATIONS.md` § 8 |
 
 Runbook, secrets and recovery steps: [docs/OPERATIONS.md](docs/OPERATIONS.md).
 

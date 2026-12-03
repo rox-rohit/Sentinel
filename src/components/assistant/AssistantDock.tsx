@@ -1,7 +1,13 @@
 import { ArrowUpRight, Send, Sparkles, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
-import { askAssistantApi, type AssistantAnswer } from '../../lib/api'
+import {
+  askAssistantApi,
+  fetchAssistantStatus,
+  type AssistantAnswer,
+  type AssistantProvider,
+  type AssistantProviderInfo,
+} from '../../lib/api'
 import { useData } from '../../lib/data-context'
 import { askAssistant, ASSISTANT_SUGGESTIONS, type AssistantReply } from '../../lib/assistant'
 import { cx } from '../../lib/cx'
@@ -33,7 +39,7 @@ function remoteReply(answer: AssistantAnswer, local: AssistantReply): AssistantR
     source:
       answer.source === 'guard'
         ? 'Security guard · refused'
-        : `${answer.model ?? 'Gemini'} · grounded on build ${answer.build}`,
+        : `${answer.model ?? answer.provider ?? 'model'} · grounded on build ${answer.build}`,
   }
 }
 
@@ -79,6 +85,8 @@ export function AssistantDock() {
       reply: askAssistant('', data),
     },
   ])
+  const [providers, setProviders] = useState<AssistantProviderInfo[]>([])
+  const [choice, setChoice] = useState<AssistantProvider | null>(null)
   const scroller = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -86,6 +94,25 @@ export function AssistantDock() {
     const element = scroller.current
     if (element) element.scrollTop = element.scrollHeight
   }, [messages, open])
+
+  // Which vendors this deployment has a server-side key for. A single key needs
+  // no UI; two or more turn the picker below into a real choice.
+  useEffect(() => {
+    if (!open || source !== 'live') return
+    let cancelled = false
+    fetchAssistantStatus()
+      .then((status) => {
+        if (cancelled) return
+        setProviders(status.providers.filter((provider) => provider.enabled))
+        setChoice(status.provider)
+      })
+      .catch(() => {
+        // Older deployment: the ask route still answers with its default.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [open, source])
 
   useEffect(() => {
     if (!open) return
@@ -111,7 +138,7 @@ export function AssistantDock() {
     setInput('')
     if (source !== 'live') return
     try {
-      const remote = await askAssistantApi(text)
+      const remote = await askAssistantApi(text, choice)
       setMessages((current) =>
         current.map((message) =>
           message.id === replyId ? { ...message, reply: remoteReply(remote, local) } : message,
@@ -179,6 +206,26 @@ export function AssistantDock() {
           </div>
 
           <div className="border-t border-[var(--color-line)] px-3 py-2.5">
+            {providers.length > 1 && (
+              <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                <span className="text-[9px] uppercase tracking-[0.08em] text-faint">Model</span>
+                {providers.map((provider) => (
+                  <button
+                    key={provider.name}
+                    onClick={() => setChoice(provider.name)}
+                    title={provider.model}
+                    className={cx(
+                      'rounded-full border px-2 py-1 text-[10px] transition-colors',
+                      choice === provider.name
+                        ? 'border-[var(--accent-line)] bg-[var(--accent-soft)] text-fg'
+                        : 'border-[var(--color-line)] text-muted hover:text-fg',
+                    )}
+                  >
+                    {provider.label}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="mb-2 flex gap-1.5 overflow-x-auto pb-1">
               {ASSISTANT_SUGGESTIONS.map((suggestion) => (
                 <button

@@ -677,3 +677,43 @@ is unavailable (503, local fallback) whenever the key is absent, the provider is
 rate-limited or the upstream call fails; that is a designed degradation, not an
 error state. The endpoint adds one more paid dependency to the deployment, which
 is why it is opt-in by secret presence and metered per minute.
+
+---
+
+## D-027 — Three interchangeable assistant providers behind one contract
+
+**Context.** The assistant shipped with a Gemini-only transport (D-026). The owner
+holds, or intends to buy, keys for Gemini, ChatGPT and Claude, and asked that all
+three work from the app rather than committing the product to one vendor.
+
+**Decision.** `sentinel/assistant/providers.py` holds a registry of three
+providers — Gemini (generateContent), OpenAI (chat completions) and Anthropic
+(messages) — that share the guard, the sanitized context, the system instruction
+and the rate limit. Only the request body, the auth headers and the response
+reader differ. Each provider has its own server-side key
+(`SENTINEL_GEMINI_API_KEY`, `SENTINEL_OPENAI_API_KEY`,
+`SENTINEL_ANTHROPIC_API_KEY`), a closed model allowlist with a cheap default, and
+a model override that is rejected when it is not allowlisted.
+
+Selection order: an explicit `provider` in the request body (validated by the
+schema) → `SENTINEL_ASSISTANT_PROVIDER` when that key exists → the first
+configured of gemini, openai, anthropic. Requesting a provider whose key is absent
+answers 503; it never silently answers with a different vendor, because the
+console prints the model that phrased the answer and a wrong label would be a
+false provenance claim.
+
+`GET /assistant/status` lists every provider with `enabled`, `model` and its
+allowlist, so the console shows a picker only when there is something to pick.
+
+Alternatives rejected: provider-specific routes (`/assistant/ask/openai`, …) —
+three contracts to test for no gain; client-side key entry — it would put an
+owner key in browser storage and expose it to every visitor; auto-falling back to
+another vendor on provider failure — it would mislabel the answer's source.
+
+**Consequences.** Adding a vendor is one registry entry plus a payload/extract
+branch and offline tests; the guard and context are inherited, so a new vendor
+cannot bypass the security boundary. Reasoning models (gpt-5/o-series) reject a
+non-default temperature and need `max_completion_tokens`, which the OpenAI payload
+handles explicitly. Three keys mean three quotas to watch, so the 12/minute cap
+stays global instead of per provider, and the model defaults stay at the cheapest
+allowlisted option.

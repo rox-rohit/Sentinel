@@ -285,22 +285,29 @@ release provenance, deploy guard, automatic rollback, readiness and uptime)
 - [x] Grounded assistant: `POST /api/v1/assistant/ask` answers from a sanitized
       ~9 KB view of the exported snapshot. A pattern guard
       (`sentinel/assistant/guard.py`) refuses credential, access and
-      instruction questions **before** any provider call; with
-      `SENTINEL_GEMINI_API_KEY` set, Gemini phrases the context under a closed
-      model allowlist (`gemini-2.5-flash` default), five-line answers and an
-      explicit "name the missing field" rule. No key returns 503 and the console
-      keeps its local deterministic retrieval.
+      instruction questions **before** any provider call; a configured provider
+      phrases the context under a closed model allowlist, five-line answers and
+      an explicit "name the missing field" rule. No key returns 503 and the
+      console keeps its local deterministic retrieval.
+- [x] Three interchangeable assistant providers (`sentinel/assistant/providers.py`):
+      Gemini, ChatGPT (OpenAI) and Claude (Anthropic) share the guard, context and
+      instructions; each has its own key setting, default model and allowlist.
+      `SENTINEL_ASSISTANT_PROVIDER` chooses the default, a request may override
+      with `provider`, and asking for a key-less vendor answers 503 instead of
+      using another one. `GET /assistant/status` lists all three.
 - [x] Assistant hardening: context builder drops credential-shaped keys
       recursively and is size-bounded with a guaranteed-terminating trimmer; the
       route caps requests at 12/minute per process to protect provider quota;
       the key is server-side only and never logged or sent to the browser.
 - [x] Console assistant dock upgrades a local answer with the backend answer
-      when the API is live, labels the source (`gemini-2.5-flash · grounded on
-      build …`, `Security guard · refused`) and falls back silently.
-- [x] Custom-domain readiness: `SENTINEL_CORS_ORIGINS` now includes
-      `https://roxyfoxy.online` and `https://www.roxyfoxy.online`, so the console
-      works from the domain once DNS points at it (record layout and the
-      current DNS state are in `docs/OPERATIONS.md` § 8).
+      when the API is live, labels the source (`gpt-4o-mini · grounded on build
+      …`, `Security guard · refused`), offers a model picker when two or more
+      provider keys exist, and falls back silently.
+- [x] Custom-domain readiness: `SENTINEL_CORS_ORIGINS` includes
+      `https://roxyfoxy.com`, `https://www.roxyfoxy.com`, `https://roxyfoxy.online`
+      and `https://www.roxyfoxy.online`; `docs/OPERATIONS.md` § 8 gives the GoDaddy
+      record layout (www → Static Web App, apex 301 → www, api → App Service) and
+      the validation steps. DNS itself is a registrar action, not a repo change.
 
 ## 🟡 In progress / partial
 - [ ] Model registry promotion workflow in the UI (metadata + status exist).
@@ -335,5 +342,7 @@ release provenance, deploy guard, automatic rollback, readiness and uptime)
   is still pending.
 - Twin auto feed runs in the single uvicorn process (thread per twin). Scaling
   to multiple instances needs a worker/queue or a single-leader deployment.
-- The assistant is deterministic retrieval over the loaded payload, not a
-  generative model; it will not answer outside the platform's data domains.
+- The assistant's phrasing layer needs a provider key (Gemini, OpenAI or
+  Anthropic). Without one it is deterministic retrieval over the loaded payload
+  and will not answer outside the platform's data domains. Provider answers are
+  billed to the owner's quota; the endpoint is capped at 12 requests/minute.

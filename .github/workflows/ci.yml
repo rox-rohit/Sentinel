@@ -352,6 +352,9 @@ jobs:
           OPERATOR_NAME: ${{ vars.SENTINEL_OPERATOR_NAME || 'Rohit Ahirwar' }}
           OPERATOR_KEY: ${{ secrets.SENTINEL_API_KEY }}
           GEMINI_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ASSISTANT_PROVIDER: ${{ vars.SENTINEL_ASSISTANT_PROVIDER }}
         run: |
           set -euo pipefail
           settings=(
@@ -359,7 +362,7 @@ jobs:
             "SENTINEL_BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
             "SENTINEL_BUILD_RUN=${GITHUB_RUN_ID}"
             "SENTINEL_OPERATOR_NAME=${OPERATOR_NAME}"
-            "SENTINEL_CORS_ORIGINS=https://roxyfoxy.online,https://www.roxyfoxy.online,https://${CONSOLE_HOST}"
+            "SENTINEL_CORS_ORIGINS=https://roxyfoxy.com,https://www.roxyfoxy.com,https://roxyfoxy.online,https://www.roxyfoxy.online,https://${CONSOLE_HOST}"
           )
           if [ -n "${OPERATOR_KEY}" ]; then
             settings+=("SENTINEL_API_KEY=${OPERATOR_KEY}" "SENTINEL_REQUIRE_API_KEY=true")
@@ -367,11 +370,30 @@ jobs:
           else
             echo "::warning::SENTINEL_API_KEY is not set, so mutating routes stay open. Add it as a repository secret to lock them down (docs/OPERATIONS.md)."
           fi
+          # One assistant, three compatible vendors. Every key that exists is
+          # written to the app; the API prefers SENTINEL_ASSISTANT_PROVIDER and
+          # otherwise the first configured of gemini, openai, anthropic.
+          providers=()
           if [ -n "${GEMINI_KEY}" ]; then
             settings+=("SENTINEL_GEMINI_API_KEY=${GEMINI_KEY}")
-            echo "assistant: grounded Gemini answers enabled"
+            providers+=("gemini")
+          fi
+          if [ -n "${OPENAI_KEY}" ]; then
+            settings+=("SENTINEL_OPENAI_API_KEY=${OPENAI_KEY}")
+            providers+=("openai")
+          fi
+          if [ -n "${ANTHROPIC_KEY}" ]; then
+            settings+=("SENTINEL_ANTHROPIC_API_KEY=${ANTHROPIC_KEY}")
+            providers+=("anthropic")
+          fi
+          if [ -n "${ASSISTANT_PROVIDER}" ]; then
+            settings+=("SENTINEL_ASSISTANT_PROVIDER=${ASSISTANT_PROVIDER}")
+            echo "assistant default provider: ${ASSISTANT_PROVIDER}"
+          fi
+          if [ ${#providers[@]} -eq 0 ]; then
+            echo "::warning::no assistant provider key is set (GEMINI_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY), so the assistant answers from local retrieval only."
           else
-            echo "::warning::GEMINI_API_KEY is not set, so the assistant answers from local retrieval only."
+            echo "assistant: grounded answers via ${providers[*]}"
           fi
           az webapp config appsettings set -g "$RESOURCE_GROUP" -n "$API_APP_NAME" \
             --settings "${settings[@]}" -o none
@@ -417,7 +439,7 @@ jobs:
 
           # devices/schema exists only in the current build, so a stale
           # deployment that still answers the older routes fails here.
-          for path in "fleet/summary" "alerts?limit=5" "models" "datasets" "devices/schema"; do
+          for path in "fleet/summary" "alerts?limit=5" "models" "datasets" "devices/schema" "assistant/status"; do
             code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 25 "$api/$path")"
             echo "GET /api/v1/$path -> $code"
             test "$code" = "200"

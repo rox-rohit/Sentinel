@@ -149,9 +149,16 @@ class Settings:
     rate_limit_per_minute: int = _env_int("SENTINEL_RATE_LIMIT_PER_MINUTE", 300)
 
     # --- grounded assistant --------------------------------------------------
-    # Server-side only: the key never reaches the browser, a log line or a prompt.
+    # Server-side only: a key never reaches the browser, a log line or a prompt.
+    # Any subset may be present; the first configured one answers unless the
+    # request names a provider or SENTINEL_ASSISTANT_PROVIDER picks one.
     gemini_api_key: str | None = os.environ.get("SENTINEL_GEMINI_API_KEY") or None
     gemini_model: str = os.environ.get("SENTINEL_GEMINI_MODEL", "gemini-2.5-flash")
+    openai_api_key: str | None = os.environ.get("SENTINEL_OPENAI_API_KEY") or None
+    openai_model: str = os.environ.get("SENTINEL_OPENAI_MODEL", "gpt-4o-mini")
+    anthropic_api_key: str | None = os.environ.get("SENTINEL_ANTHROPIC_API_KEY") or None
+    anthropic_model: str = os.environ.get("SENTINEL_ANTHROPIC_MODEL", "claude-sonnet-4-5")
+    assistant_provider: str = os.environ.get("SENTINEL_ASSISTANT_PROVIDER", "")
     # Protects the owner's provider quota from a public endpoint.
     assistant_requests_per_minute: int = _env_int("SENTINEL_ASSISTANT_RATE_LIMIT", 12)
     seed_db: str | None = os.environ.get("SENTINEL_SEED_DB") or None
