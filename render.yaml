@@ -1,0 +1,25 @@
+# Render Blueprint: one free web service runs the API and the console.
+# Dashboard → New → Blueprint → pick this repository, or open
+# https://render.com/deploy?repo=https://github.com/rox-rohit/Sentinel
+services:
+  - type: web
+    name: sentinel
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      # Same-origin deployment: CORS is not needed, but the domain origins stay
+      # allowed so a separately hosted console can still call this API.
+      - key: SENTINEL_CORS_ORIGINS
+        value: https://roxyfoxy.online,https://www.roxyfoxy.online,https://roxyfoxy.com,https://www.roxyfoxy.com
+      - key: SENTINEL_OPERATOR_NAME
+        value: Rohit Ahirwar
+      # Optional: lock mutating routes. Set the value in the Render dashboard.
+      - key: SENTINEL_API_KEY
+        sync: false
+      # Optional: grounded assistant answers (set any one in the dashboard).
+      - key: SENTINEL_GEMINI_API_KEY
+        sync: false

@@ -32,6 +32,18 @@ export const API_BASE =
   (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ??
   'http://127.0.0.1:8000/api/v1'
 
+/**
+ * Absolute WebSocket base for the API. A relative API base (console and API
+ * served from one host) resolves against the current page, so the socket uses
+ * the same host and the page's `https` becomes `wss`.
+ */
+export function websocketBase(): string {
+  const base = /^https?:\/\//.test(API_BASE)
+    ? API_BASE
+    : new URL(API_BASE, window.location.href).toString().replace(/\/$/, '')
+  return base.replace(/^http/, 'ws')
+}
+
 export type DataSource = 'live' | 'snapshot'
 
 export interface DatasetState {

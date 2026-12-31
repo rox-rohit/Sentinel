@@ -118,7 +118,11 @@ jobs:
   deploy:
     name: Deploy to Azure
     needs: verify
+    # Off by default while the Azure for Students subscription has no credit.
+    # Production runs on Render (render.yaml). Set the repository variable
+    # DEPLOY_TARGET=azure to turn the Azure deploy back on after reactivation.
     if: >-
+      vars.DEPLOY_TARGET == 'azure' &&
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest

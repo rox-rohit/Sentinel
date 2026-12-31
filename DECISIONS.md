@@ -717,3 +717,27 @@ non-default temperature and need `max_completion_tokens`, which the OpenAI paylo
 handles explicitly. Three keys mean three quotas to watch, so the 12/minute cap
 stays global instead of per provider, and the model defaults stay at the cheapest
 allowlisted option.
+
+## D-018: Free hosting on Render as one same-origin service
+
+The Azure for Students subscription ran out of credit and was disabled, which
+took the site down. Vercel was considered and rejected for this app: its
+serverless functions cannot hold a long-lived WebSocket (live monitoring and
+replay) and the Python bundle (pandas, xgboost, pyarrow, ~10 MB of model
+artifacts) is too heavy for a request-scoped function with an ephemeral
+filesystem.
+
+Render's free Docker web service supports WebSockets, a custom domain and a
+long-running process at no cost, so the app runs there as **one** service: the
+FastAPI app also serves the built console (`SENTINEL_CONSOLE_DIR`, SPA
+fallback), and the console is built with `VITE_API_BASE_URL=/api/v1`.
+`src/lib/api.ts` resolves a relative API base against the current page for
+REST and for the WebSocket (`websocketBase()`), so there is no CORS and no
+second hostname.
+
+Trade-offs accepted: the free instance sleeps after 15 minutes idle (~50 s cold
+start), RAM is 512 MB (one uvicorn worker, twin feed stays in-process), and the
+disk is ephemeral so SQLite state resets on restart while the image keeps the
+built models. The Azure deploy job stays in `ci.yml` behind
+`vars.DEPLOY_TARGET == 'azure'` so it can be re-enabled without a code change.
+

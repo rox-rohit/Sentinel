@@ -1,6 +1,71 @@
-# SENTINEL — Azure deployment
+# SENTINEL — hosted deployment
 
-The public deployment runs the FastAPI service on Azure App Service, the React
+The Azure subscription ("Azure for Students") has no credit left and is
+**disabled**, so the Azure App Service and Static Web App answer 403/404 and the
+public site is down. Production now runs on **Render's free tier** as one
+service: the FastAPI API, the WebSocket replay stream and the built console are
+served from the same host (see "Free hosting on Render" below).
+
+## Free hosting on Render
+
+One free Docker web service runs everything: `/api/v1/*` and `/api/v1/ws/*`
+are the API, everything else is the console with SPA fallback. Because the
+console and API share an origin, the Vite build uses `VITE_API_BASE_URL=/api/v1`
+and the WebSocket resolves against the current page (`websocketBase()` in
+`src/lib/api.ts`), so no CORS and no second host are needed. The build works on
+any container host; `render.yaml` is the Render Blueprint.
+
+| File | Purpose |
+|---|---|
+| `Dockerfile` | Stage 1 builds the console with Bun; stage 2 installs `requirements.txt`, fetches the datasets, runs `python -m sentinel.pipelines.build`, and copies the console into `dist/client` (served by `SENTINEL_CONSOLE_DIR`). |
+| `.dockerignore` | Keeps `node_modules`, `dist`, `artifacts`, raw data and logs out of the build context; the build regenerates them inside the image. |
+| `render.yaml` | Blueprint: `runtime: docker`, `plan: free`, `region: singapore`, health check `/api/v1/health`, auto-deploy on push to `main`. |
+
+Limits of the free plan that matter:
+
+- **Idle sleep.** The service sleeps after 15 minutes without traffic and the
+  first request afterwards waits about 50 seconds for a cold start. The replay
+  stream needs the service awake first, so open the console once and reload.
+- **Ephemeral disk.** The SQLite store (`artifacts/sentinel.db`) is seeded
+  inside the image. Twins, alert changes and uploaded data survive until the
+  instance restarts, then the seeded state returns. The packaged analysis
+  (models, replay, snapshot) is always present because it is in the image.
+- **512 MB RAM.** Fine for one uvicorn worker; keep the twin auto-feed on one
+  instance.
+
+### Deploy steps
+
+1. Push `render.yaml`, `Dockerfile` and `.dockerignore` to `main`.
+2. Render Dashboard → **New → Blueprint** → pick `rox-rohit/Sentinel` (or open
+   `https://render.com/deploy?repo=https://github.com/rox-rohit/Sentinel`).
+   Accept the free plan for the `sentinel` service. The first build takes about
+   10 minutes (Bun install, console build, data download, model pipeline).
+3. When the service is live, copy its URL (`https://sentinel-XXXX.onrender.com`).
+4. Render → the service → **Settings → Custom Domains → Add** →
+   `roxyfoxy.online` (and `www.roxyfoxy.online` if wanted). Render shows the
+   record to add. At GoDaddy → the domain → **DNS**:
+   - `A` `@` → `216.24.57.1` (the apex address Render shows); delete any old
+     forwarding rule and the old `A` records first.
+   - `CNAME` `www` → `<service-host>.onrender.com` (replace the old CNAME to
+     Azure Static Web Apps).
+   - Remove the old `api` CNAME and `asuid.api` TXT once the single-host
+     console and API answer on `roxyfoxy.online`.
+   Render issues the TLS certificate automatically after the records resolve.
+5. Optional: set `SENTINEL_API_KEY` (locks mutating routes, enter it in the
+   console under System Settings → Access control) and one assistant key
+   (`SENTINEL_GEMINI_API_KEY`) in Render → **Environment**.
+
+### Azure continuous deployment
+
+`.github/workflows/ci.yml` still runs the `verify` job on every push. The
+`deploy` job to Azure now runs only when the repository variable
+`DEPLOY_TARGET=azure` is set, so pushes do not fail while the subscription is
+disabled. To go back to Azure after reactivating the subscription, set that
+variable and re-run the workflow.
+
+## Azure deployment (inactive while the subscription is disabled)
+
+The public deployment ran the FastAPI service on Azure App Service, the React
 console on Azure Static Web Apps and the operational store on Azure Database for
 PostgreSQL Flexible Server. The console still falls back to the exported artifact
 snapshot when the API is unreachable.

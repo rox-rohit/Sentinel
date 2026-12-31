@@ -366,6 +366,14 @@ Remaining for this phase:
 3. Give the assistant the glossary as context so its answers use the same words.
 
 ## Known limitations
+## Known limitations
+- Hosting moved to Render's free tier (`render.yaml` + `Dockerfile`): one
+  service serves the API, the WebSocket replay stream and the console from the
+  same origin. The free plan sleeps after 15 minutes idle (~50 s cold start)
+  and its disk is ephemeral, so twins and alert edits reset on restart while
+  the packaged analysis stays in the image. The Azure deploy job is gated on
+  `vars.DEPLOY_TARGET == 'azure'` while the Azure for Students subscription is
+  disabled.
 - Local metadata store defaults to SQLite; the hosted deployment uses PostgreSQL
   via `SENTINEL_DATABASE_URL`.
 - Deep learning and MLflow are not installed (disk / Python 3.15 wheel limits).

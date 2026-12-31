@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { Asset, Severity, Snapshot } from '../data/types'
-import { API_BASE } from './api'
+import { websocketBase } from './api'
 
 export type ReplayMode = 'live' | 'local'
 export type ReplayStatus = 'connecting' | 'open' | 'ended' | 'offline'
@@ -162,7 +162,7 @@ export function useReplay(
       setPlaying(true)
     }
 
-    const url = `${API_BASE.replace(/^http/, 'ws')}/ws/replay/${encodeURIComponent(asset.id)}?start_cycle=${startCycle}`
+    const url = `${websocketBase()}/ws/replay/${encodeURIComponent(asset.id)}?start_cycle=${startCycle}`
     let socket: WebSocket | null = null
     let timeout = 0
 

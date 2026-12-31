@@ -7,9 +7,12 @@ OpenAPI docs: http://localhost:8000/docs
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from sentinel import __version__
 from sentinel.api.routes import ROUTERS
@@ -100,11 +103,43 @@ def stop_feeds() -> None:
     feeder.stop_all()
 
 
-@app.get("/", include_in_schema=False)
-def root() -> dict:
-    return {
-        "product": "SENTINEL",
-        "version": __version__,
-        "api": settings.api_prefix,
-        "docs": "/docs",
-    }
+def _console_dir() -> Path | None:
+    """Built console directory, when this instance serves it too.
+
+    A single-host deployment (Render, Docker) sets ``SENTINEL_CONSOLE_DIR`` or
+    builds into ``dist/client``. Without it the API stays JSON-only.
+    """
+    raw = os.environ.get("SENTINEL_CONSOLE_DIR", "").strip()
+    candidate = Path(raw) if raw else Path(__file__).resolve().parents[2] / "dist" / "client"
+    return candidate if (candidate / "index.html").is_file() else None
+
+
+_CONSOLE = _console_dir()
+
+if _CONSOLE is not None:
+    _CONSOLE_ROOT = _CONSOLE.resolve()
+    _CONSOLE_INDEX = _CONSOLE_ROOT / "index.html"
+
+    @app.get("/", include_in_schema=False)
+    def console_root() -> FileResponse:
+        return FileResponse(_CONSOLE_INDEX)
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def console_spa(full_path: str) -> FileResponse:
+        """Static files from the console build, with SPA fallback to index.html."""
+        if full_path.startswith(("api/", "docs", "redoc", "openapi.json")):
+            raise HTTPException(status_code=404, detail="Not found")
+        candidate = (_CONSOLE_ROOT / full_path).resolve()
+        if full_path and candidate.is_file() and _CONSOLE_ROOT in candidate.parents:
+            return FileResponse(candidate)
+        return FileResponse(_CONSOLE_INDEX)
+else:
+
+    @app.get("/", include_in_schema=False)
+    def root() -> dict:
+        return {
+            "product": "SENTINEL",
+            "version": __version__,
+            "api": settings.api_prefix,
+            "docs": "/docs",
+        }
