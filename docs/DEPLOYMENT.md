@@ -6,8 +6,10 @@ public site is down. Production now runs on **Render's free tier** as one
 service: the FastAPI API, the WebSocket replay stream and the built console are
 served from the same host (see "Free hosting on Render" below).
 
-Live service: `https://sentinel-eip9.onrender.com` (Render service
-`sentinel`, id `srv-dcr6stuc6qcc738mcsdg`, region singapore, free plan).
+Live service: `https://roxyfoxy.online` (Render service `sentinel`, id
+`srv-dcr6stuc6qcc738mcsdg`, region singapore, free plan; Render URL
+`https://sentinel-eip9.onrender.com`; `www.roxyfoxy.online` redirects 301 to
+the apex).
 
 ## Free hosting on Render
 
@@ -69,15 +71,19 @@ asset, replacing the old one). The release download URL is cached, so bump the
    minute (Bun install, console build, pip install, artifact unpack).
 3. When the service is live, copy its URL (`https://sentinel-XXXX.onrender.com`).
 4. Render → the service → **Settings → Custom Domains → Add** →
-   `roxyfoxy.online` (and `www.roxyfoxy.online` if wanted). Render shows the
-   record to add. At GoDaddy → the domain → **DNS**:
-   - `A` `@` → `216.24.57.1` (the apex address Render shows); delete any old
-     forwarding rule and the old `A` records first.
-   - `CNAME` `www` → `<service-host>.onrender.com` (replace the old CNAME to
-     Azure Static Web Apps).
-   - Remove the old `api` CNAME and `asuid.api` TXT once the single-host
-     console and API answer on `roxyfoxy.online`.
-   Render issues the TLS certificate automatically after the records resolve.
+   `roxyfoxy.online` and `www.roxyfoxy.online` (set the `www` domain to redirect
+   to the apex). Render shows the records to add. At GoDaddy → the domain →
+   **DNS**:
+   - Turn **Forwarding** off for the domain (GoDaddy locks the `A` records
+     while a forwarding rule exists).
+   - `A` `@` → `216.24.57.1` (the apex address Render shows).
+   - `CNAME` `www` → `sentinel-eip9.onrender.com`.
+   - Remove any old `api` CNAME and `asuid.api` TXT.
+   Render verifies the domains when the records resolve and issues the TLS
+   certificate automatically; `POST /v1/services/{id}/custom-domains/{domainId}/verify`
+   (Bearer API key) triggers the check at once. Done on 2026-12-31: both
+   domains verified, TLS issued, `https://roxyfoxy.online` serves the console
+   and API and `wss://roxyfoxy.online/api/v1/ws/replay/FD001-001` streams.
 5. Optional: set `SENTINEL_API_KEY` (locks mutating routes, enter it in the
    console under System Settings → Access control) and one assistant key
    (`SENTINEL_GEMINI_API_KEY`) in Render → **Environment**.

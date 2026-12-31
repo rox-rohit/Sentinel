@@ -308,6 +308,17 @@ release provenance, deploy guard, automatic rollback, readiness and uptime)
       and `https://www.roxyfoxy.online`; `docs/OPERATIONS.md` § 8 gives the GoDaddy
       record layout (www → Static Web App, apex 301 → www, api → App Service) and
       the validation steps. DNS itself is a registrar action, not a repo change.
+- [x] Render free Docker service live; one origin serves the API, the replay
+      WebSocket and the console. `render.yaml` + `Dockerfile` build the console
+      with Bun, download the prebuilt artifacts archive from the GitHub release
+      and start uvicorn.
+- [x] GoDaddy cutover for `roxyfoxy.online` on 2026-12-31: forwarding rule
+      removed (it locked the A records), `A @ → 216.24.57.1`, `CNAME www →
+      sentinel-eip9.onrender.com`, old `api` records gone. Render domains
+      verified and TLS issued. Verified live: `/`, `/fleet`, `/docs` and
+      `/api/v1/{health,version,fleet/summary,devices}` return 200 on
+      `https://roxyfoxy.online`; `www` redirects 301 to the apex; the replay
+      WebSocket sends `meta`, frames and answers pause on the custom domain.
 
 ## 🟡 In progress / partial
 - [ ] Model registry promotion workflow in the UI (metadata + status exist).
@@ -369,10 +380,11 @@ Remaining for this phase:
 ## Known limitations
 - Hosting moved to Render's free tier (`render.yaml` + `Dockerfile`): one
   service serves the API, the WebSocket replay stream and the console from the
-  same origin. Live at `https://sentinel-eip9.onrender.com`. The image unpacks
-  prebuilt artifacts from the GitHub release `artifacts-v1` because the free
-  builder stalls on XGBoost training. `roxyfoxy.online` and `www` are added to
-  the service in Render; DNS cutover at GoDaddy is still pending. The free plan sleeps after 15 minutes idle (~50 s cold start)
+  same origin. Live at `https://roxyfoxy.online` (Render URL
+  `https://sentinel-eip9.onrender.com`; `www.roxyfoxy.online` redirects 301 to
+  the apex). The image unpacks prebuilt artifacts from the GitHub release
+  `artifacts-v1` because the free builder stalls on XGBoost training. The free
+  plan sleeps after 15 minutes idle (~50 s cold start)
   and its disk is ephemeral, so twins and alert edits reset on restart while
   the packaged analysis stays in the image. The Azure deploy job is gated on
   `vars.DEPLOY_TARGET == 'azure'` while the Azure for Students subscription is
