@@ -32,12 +32,20 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY sentinel ./sentinel
 COPY scripts ./scripts
-# Datasets and artifacts are not committed, so the image builds them itself.
-# The models, replay file, snapshot and seeded SQLite registry then travel
-# inside the image, exactly as the Azure pipeline packaged them.
+# Models, replay file, snapshot, seeded SQLite registry and processed parquet
+# come from `python -m sentinel.pipelines.build`, which takes about 2 minutes on
+# a laptop but stalls on the free Render builder. The archive is attached to a
+# GitHub release and unpacked here. After model or data changes, rebuild it:
+#   python -m sentinel.pipelines.build
+#   tar czf sentinel-artifacts.tar.gz artifacts/models artifacts/meta \
+#       artifacts/replay.parquet artifacts/snapshot.json artifacts/sentinel.db \
+#       data/processed/cmapss.parquet data/processed/ai4i.parquet
+# and upload it to the artifacts-v1 release.
+ARG ARTIFACTS_URL=https://github.com/rox-rohit/Sentinel/releases/download/artifacts-v1/sentinel-artifacts.tar.gz?v=2
 RUN mkdir -p data/raw data/processed artifacts \
-    && python scripts/fetch_data.py \
-    && python -m sentinel.pipelines.build
+    && python -c "import tarfile, urllib.request; urllib.request.urlretrieve('${ARTIFACTS_URL}', '/tmp/artifacts.tgz'); tarfile.open('/tmp/artifacts.tgz').extractall('/app')" \
+    && rm /tmp/artifacts.tgz \
+    && test -f artifacts/snapshot.json && test -f data/processed/cmapss.parquet
 
 COPY --from=console /console/dist/client ./dist/client
 ENV SENTINEL_CONSOLE_DIR=/app/dist/client
