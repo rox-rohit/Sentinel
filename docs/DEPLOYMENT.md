@@ -6,6 +6,9 @@ public site is down. Production now runs on **Render's free tier** as one
 service: the FastAPI API, the WebSocket replay stream and the built console are
 served from the same host (see "Free hosting on Render" below).
 
+Live service: `https://sentinel-eip9.onrender.com` (Render service
+`sentinel`, id `srv-dcr6stuc6qcc738mcsdg`, region singapore, free plan).
+
 ## Free hosting on Render
 
 One free Docker web service runs everything: `/api/v1/*` and `/api/v1/ws/*`
@@ -17,8 +20,8 @@ any container host; `render.yaml` is the Render Blueprint.
 
 | File | Purpose |
 |---|---|
-| `Dockerfile` | Stage 1 builds the console with Bun; stage 2 installs `requirements.txt`, fetches the datasets, runs `python -m sentinel.pipelines.build`, and copies the console into `dist/client` (served by `SENTINEL_CONSOLE_DIR`). |
-| `.dockerignore` | Keeps `node_modules`, `dist`, `artifacts`, raw data and logs out of the build context; the build regenerates them inside the image. |
+| `Dockerfile` | Stage 1 builds the console with Bun (needs `wrangler.jsonc` so Vite writes `dist/client`); stage 2 installs `requirements.txt`, unpacks the prebuilt artifacts archive, and copies the console into `dist/client` (served by `SENTINEL_CONSOLE_DIR`). |
+| `.dockerignore` | Keeps `node_modules`, `dist`, `artifacts`, raw data and logs out of the build context. |
 | `render.yaml` | Blueprint: `runtime: docker`, `plan: free`, `region: singapore`, health check `/api/v1/health`, auto-deploy on push to `main`. |
 
 Limits of the free plan that matter:
@@ -33,13 +36,37 @@ Limits of the free plan that matter:
 - **512 MB RAM.** Fine for one uvicorn worker; keep the twin auto-feed on one
   instance.
 
+### Trained artifacts archive
+
+The free Render builder stalls on the XGBoost steps of
+`python -m sentinel.pipelines.build` (over 15 minutes, then cancelled), so the
+image does not train models. The pipeline output is attached to the GitHub
+release `artifacts-v1` as `sentinel-artifacts.tar.gz` and the Dockerfile
+downloads it (`ARG ARTIFACTS_URL`). The archive holds `artifacts/models`,
+`artifacts/meta`, `artifacts/replay.parquet`, `artifacts/snapshot.json`,
+`artifacts/sentinel.db`, `data/processed/cmapss.parquet` and
+`data/processed/ai4i.parquet`.
+
+After changes to models, features or data, rebuild the archive:
+
+```bash
+python -m sentinel.pipelines.build
+tar czf sentinel-artifacts.tar.gz artifacts/models artifacts/meta \
+  artifacts/replay.parquet artifacts/snapshot.json artifacts/sentinel.db \
+  data/processed/cmapss.parquet data/processed/ai4i.parquet
+```
+
+Upload it to the `artifacts-v1` release (on GitHub: Releases → Edit → attach
+asset, replacing the old one). The release download URL is cached, so bump the
+`?v=N` suffix of `ARTIFACTS_URL` when the archive changes.
+
 ### Deploy steps
 
 1. Push `render.yaml`, `Dockerfile` and `.dockerignore` to `main`.
 2. Render Dashboard → **New → Blueprint** → pick `rox-rohit/Sentinel` (or open
    `https://render.com/deploy?repo=https://github.com/rox-rohit/Sentinel`).
-   Accept the free plan for the `sentinel` service. The first build takes about
-   10 minutes (Bun install, console build, data download, model pipeline).
+   Accept the free plan for the `sentinel` service. The build takes about one
+   minute (Bun install, console build, pip install, artifact unpack).
 3. When the service is live, copy its URL (`https://sentinel-XXXX.onrender.com`).
 4. Render → the service → **Settings → Custom Domains → Add** →
    `roxyfoxy.online` (and `www.roxyfoxy.online` if wanted). Render shows the

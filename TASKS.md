@@ -369,7 +369,10 @@ Remaining for this phase:
 ## Known limitations
 - Hosting moved to Render's free tier (`render.yaml` + `Dockerfile`): one
   service serves the API, the WebSocket replay stream and the console from the
-  same origin. The free plan sleeps after 15 minutes idle (~50 s cold start)
+  same origin. Live at `https://sentinel-eip9.onrender.com`. The image unpacks
+  prebuilt artifacts from the GitHub release `artifacts-v1` because the free
+  builder stalls on XGBoost training. `roxyfoxy.online` and `www` are added to
+  the service in Render; DNS cutover at GoDaddy is still pending. The free plan sleeps after 15 minutes idle (~50 s cold start)
   and its disk is ephemeral, so twins and alert edits reset on restart while
   the packaged analysis stays in the image. The Azure deploy job is gated on
   `vars.DEPLOY_TARGET == 'azure'` while the Azure for Students subscription is
