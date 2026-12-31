@@ -9,14 +9,16 @@ FROM oven/bun:1 AS console
 WORKDIR /console
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
-COPY index.html vite.config.ts tsconfig.json ./
+COPY index.html vite.config.ts tsconfig.json wrangler.jsonc ./
 COPY src ./src
 COPY public ./public
 COPY scripts ./scripts
 # Relative base: the console calls the API on whatever host serves it.
 ARG VITE_API_BASE_URL=/api/v1
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
-RUN bun run build
+# wrangler.jsonc must be present: without it the Cloudflare plugin builds a
+# single-environment bundle into dist/ instead of dist/client/.
+RUN bun run build && test -f dist/client/index.html
 
 # --- API -----------------------------------------------------------------
 FROM python:3.12-slim
